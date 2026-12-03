@@ -70,8 +70,10 @@ can be re-run safely.
 | `FancyNpcs/` | `npcs.yml` | `gameplay/npcs/npcs.yml` (only when the target is empty) |
 
 Not imported on purpose: `SetHomeGUI` (ships configs only, no player data),
-`Protect` (ships schematics only), `GravesX` (H2 database, the graves module has
-its own store). Those jars stay standalone, so their data stays where it is.
+`Protect` (ships schematics only). `GravesX` is a special case: its H2 store
+`GravesX/data/graves.data.mv.db` was checked and contains **0 graves** - only 23
+leftover `BLOCK` rows referencing grave ids that no longer exist, all with an
+empty `REPLACE_MATERIAL`/`REPLACE_DATA`, so there is nothing to carry over.
 
 
 ## Build & download
