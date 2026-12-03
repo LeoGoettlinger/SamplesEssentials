@@ -163,8 +163,11 @@ public final class ModuleManager {
                 return true;
             }
             for (var report : reports) {
-                sender.sendMessage(su.samplecraft.essentials.util.Text.parse(
-                        "<gray> - <white>" + report.summary()));
+                // build the line from components so clan names and error texts
+                // cannot be mistaken for MiniMessage tags
+                sender.sendMessage(net.kyori.adventure.text.Component.text(" - ", net.kyori.adventure.text.format.NamedTextColor.DARK_GRAY)
+                        .append(net.kyori.adventure.text.Component.text(report.summary(),
+                                net.kyori.adventure.text.format.NamedTextColor.WHITE)));
             }
             sender.sendMessage(plugin.getLang().component("import-done",
                     "sources", String.valueOf(reports.size())));

@@ -19,7 +19,7 @@ public final class SamplesEssentialsCommand implements org.bukkit.command.Comman
                                                 @NotNull String alias, String @NotNull [] args) {
         SamplesEssentials plugin = SamplesEssentials.getInstance();
         if (args.length == 1) {
-            return filter(java.util.List.of("status", "modules", "reload", "toggle", "version"), args[0]);
+            return filter(java.util.List.of("status", "modules", "reload", "toggle", "import", "version"), args[0]);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("toggle")) {
             return filter(new java.util.ArrayList<>(plugin.getModules().all().keySet()), args[1]);

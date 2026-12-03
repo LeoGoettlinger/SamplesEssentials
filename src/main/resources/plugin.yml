@@ -10,8 +10,8 @@ softdepend: [VaultUnlocked, Vault]
 commands:
   # root / admin
   samplese:
-    description: Root admin command (status, reload, toggle, module info)
-    usage: /samplese <status|reload|toggle <categoria/module>|modules|version>
+    description: Root admin command (status, reload, toggle, import, module info)
+    usage: /samplese <status|reload|toggle <categoria/module>|modules|import|version>
     aliases: [se]
     permission: samplese.admin
   # chat
