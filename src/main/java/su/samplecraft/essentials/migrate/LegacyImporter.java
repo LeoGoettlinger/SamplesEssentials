@@ -94,6 +94,14 @@ public final class LegacyImporter {
         if (pvp != null) {
             reports.add(pvp);
         }
+        Report jobs = importJobs(plugins);
+        if (jobs != null) {
+            reports.add(jobs);
+        }
+        Report rewards = importRewards(plugins);
+        if (rewards != null) {
+            reports.add(rewards);
+        }
         return reports;
     }
 
@@ -642,6 +650,157 @@ public final class LegacyImporter {
     }
 
     /* ------------------------------------------------------------------ */
+    /* jobs                                                               */
+    /* ------------------------------------------------------------------ */
+
+    private Report importJobs(File plugins) {
+        File legacy = firstExisting(plugins, "UJobs");
+        if (legacy == null) {
+            return null;
+        }
+        File database = new File(legacy, "storage/ujobs.db");
+        if (!database.isFile()) {
+            database = new File(legacy, "ujobs.db");
+        }
+        if (!database.isFile()) {
+            return new Report("jobs", 0, 0, List.of("no ujobs.db found"));
+        }
+        File target = new File(plugin.getDataFolder(), "economy/jobs/data/jobs.yml");
+        File parent = target.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            return new Report("jobs", 0, 0, List.of("could not create " + parent));
+        }
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(target);
+        int imported = 0;
+        int skipped = 0;
+        List<String> notes = new ArrayList<>();
+        Connection connection = null;
+        try {
+            connection = openSqlite(database, plugins);
+            if (connection == null) {
+                return new Report("jobs", 0, 0,
+                        List.of("no SQLite driver available - copy the data by hand"));
+            }
+            try (Statement statement = connection.createStatement();
+                 ResultSet rows = statement.executeQuery(
+                         "SELECT uuid, job_id, job_level, job_exp FROM ujobs_player_jobs")) {
+                while (rows.next()) {
+                    String uuid = rows.getString("uuid");
+                    String job = rows.getString("job_id");
+                    if (uuid == null || job == null) {
+                        continue;
+                    }
+                    String path = uuid + "." + job;
+                    if (yaml.getConfigurationSection(path) != null) {
+                        skipped++;
+                        continue;
+                    }
+                    yaml.set(path + ".level", Math.max(1, rows.getInt("job_level")));
+                    yaml.set(path + ".exp", rows.getDouble("job_exp"));
+                    imported++;
+                }
+            }
+            yaml.save(target);
+        } catch (Exception e) {
+            notes.add("error: " + e.getMessage());
+        } finally {
+            if (connection != null) {
+                try {
+                    connection.close();
+                } catch (Exception ignored) {
+                    // nothing left to do
+                }
+            }
+        }
+        return new Report("jobs", imported, skipped, notes);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* rewards                                                            */
+    /* ------------------------------------------------------------------ */
+
+    private Report importRewards(File plugins) {
+        File legacy = firstExisting(plugins, "LushRewards");
+        if (legacy == null) {
+            return null;
+        }
+        File database = new File(legacy, "data.db");
+        if (!database.isFile()) {
+            return new Report("rewards", 0, 0, List.of("no data.db found"));
+        }
+        File target = new File(plugin.getDataFolder(), "general/rewards/users.yml");
+        File parent = target.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            return new Report("rewards", 0, 0, List.of("could not create " + parent));
+        }
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(target);
+        int imported = 0;
+        int skipped = 0;
+        List<String> notes = new ArrayList<>();
+        Connection connection = null;
+        try {
+            connection = openSqlite(database, plugins);
+            if (connection == null) {
+                return new Report("rewards", 0, 0,
+                        List.of("no SQLite driver available - copy the data by hand"));
+            }
+            Map<String, String> moduleJson = new LinkedHashMap<>();
+            try (Statement statement = connection.createStatement();
+                 ResultSet rows = statement.executeQuery(
+                         "SELECT uuid, \"daily-rewards_data\", \"global-playtime-rewards_data\" "
+                                 + "FROM lushrewards_users_modules")) {
+                while (rows.next()) {
+                    moduleJson.put(rows.getString("uuid"), rows.getString(2));
+                    String playtime = rows.getString(3);
+                    if (playtime != null) {
+                        moduleJson.put("playtime:" + rows.getString("uuid"), playtime);
+                    }
+                }
+            }
+            try (Statement statement = connection.createStatement();
+                 ResultSet rows = statement.executeQuery(
+                         "SELECT uuid, `data` FROM lushrewards_users")) {
+                while (rows.next()) {
+                    String uuid = rows.getString("uuid");
+                    if (uuid == null || uuid.isBlank()) {
+                        continue;
+                    }
+                    String path = "users." + uuid;
+                    if (yaml.getConfigurationSection(path) != null) {
+                        skipped++;
+                        continue;
+                    }
+                    String totalJson = rows.getString(2);
+                    yaml.set(path + ".playtime-total",
+                            longValue(totalJson, "minutesPlayed"));
+                    String daily = moduleJson.get(uuid);
+                    if (daily != null) {
+                        yaml.set(path + ".streak", (int) longValue(daily, "streak"));
+                        yaml.set(path + ".day", Math.max(1, (int) longValue(daily, "dayNum")));
+                        List<Integer> collected = intList(daily, "collectedDays");
+                        if (!collected.isEmpty()) {
+                            yaml.set(path + ".claimed-goals", collected);
+                        }
+                    }
+                    imported++;
+                }
+            }
+            yaml.save(target);
+        } catch (Exception e) {
+            notes.add("error: " + e.getMessage());
+        } finally {
+            if (connection != null) {
+                try {
+                    connection.close();
+                } catch (Exception ignored) {
+                    // nothing left to do
+                }
+            }
+        }
+        return new Report("rewards", imported, skipped, notes);
+    }
+
+    /* ------------------------------------------------------------------ */
     /* npcs                                                               */
     /* ------------------------------------------------------------------ */
 
@@ -681,6 +840,55 @@ public final class LegacyImporter {
     /* small helpers                                                      */
     /* ------------------------------------------------------------------ */
 
+    /** Reads a numeric JSON field, tolerating floats and missing keys. */
+    private static long longValue(String json, String key) {
+        if (json == null) {
+            return 0;
+        }
+        String marker = "\"" + key + "\":";
+        int start = json.indexOf(marker);
+        if (start < 0) {
+            return 0;
+        }
+        start += marker.length();
+        int end = start;
+        while (end < json.length() && (Character.isDigit(json.charAt(end))
+                || json.charAt(end) == '-' || json.charAt(end) == '.')) {
+            end++;
+        }
+        try {
+            return (long) Double.parseDouble(json.substring(start, end));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** Reads {@code "key":[1,2,3]} into a list of integers. */
+    private static List<Integer> intList(String json, String key) {
+        List<Integer> result = new ArrayList<>();
+        if (json == null) {
+            return result;
+        }
+        String marker = "\"" + key + "\":[";
+        int start = json.indexOf(marker);
+        if (start < 0) {
+            return result;
+        }
+        start += marker.length();
+        int end = json.indexOf(']', start);
+        if (end < 0) {
+            return result;
+        }
+        for (String part : json.substring(start, end).split(",")) {
+            try {
+                result.add(Integer.parseInt(part.trim()));
+            } catch (NumberFormatException ignored) {
+                // skip malformed entry
+            }
+        }
+        return result;
+    }
+
     private static List<?> orEmpty(List<?> list) {
         return list == null ? List.of() : list;
     }
@@ -706,6 +914,7 @@ public final class LegacyImporter {
     /** Only used by the command layer to describe what will be looked at. */
     public static List<String> supportedSources() {
         return List.of("VRXClans (SQLite)", "InventorySave (yml)", "FancyNpcs (npcs.yml)",
-                "AdvancedHunt (SQLite)", "PvPManager (SQLite)");
+                "AdvancedHunt (SQLite)", "PvPManager (SQLite)", "UJobs (SQLite)",
+                "LushRewards (SQLite)");
     }
 }

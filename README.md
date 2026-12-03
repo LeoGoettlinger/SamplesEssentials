@@ -15,11 +15,11 @@ with the reason it was not.
 
 | Plugin | Reason |
 | --- | --- |
-| ExcellentEconomy | stays standalone |
-| ExcellentCrates | stays standalone |
-| Sentry | stays standalone |
-| AxInventoryRestore | stays standalone |
-| Genius-Shop / Shop | stays standalone |
+| ExcellentEconomy | stays standalone - it **is** the currency (6 live balances, `CheatCoins`/`amethysts`/`amethystshards`); removing it would delete the economy. `vaultbridge` only consumes it through Vault |
+| ExcellentCrates | stays standalone - 228 user crate records and per-crate reward limits live in its own database |
+| Sentry | stays standalone - error reporting, no player data |
+| AxInventoryRestore | stays standalone - H2 snapshot store of 1.7 MB that `inventorysave` does not replace |
+| Genius-Shop / Shop | stays standalone - 690 player purchase records (`player_counts`) |
 | LibertyBans | stays standalone |
 | **TAB** | stays standalone (scoreboard/tablist needs its own lifecycle) |
 
@@ -70,6 +70,8 @@ can be re-run safely.
 | `FancyNpcs/` | `npcs.yml` | `gameplay/npcs/npcs.yml` (only when the target is empty) |
 | `AdvancedHunt/` | `database.db` (`ah_collections`, `ah_treasures`, `ah_player_found`) | `world/advancedhunt/collections.yml` + `players.yml` |
 | `PvPManager/` | `database.db` (`pmr_users`) | `moderation/pvp/players.yml` (PvP toggle + newbie protection) |
+| `UJobs/` | `storage/ujobs.db` (`ujobs_player_jobs`) | `economy/jobs/data/jobs.yml` (level + xp per job) |
+| `LushRewards/` | `data.db` (`lushrewards_users*`) | `general/rewards/users.yml` (playtime, streak, claimed days) |
 
 Not imported on purpose: `SetHomeGUI` (ships configs only, no player data),
 `Protect` (ships schematics only). `GravesX` is a special case: its H2 store
