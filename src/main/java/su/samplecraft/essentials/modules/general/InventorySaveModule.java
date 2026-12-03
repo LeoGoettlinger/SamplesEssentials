@@ -88,17 +88,26 @@ public final class InventorySaveModule extends EssentialsModule {
             return false;
         }
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
-        List<ItemStack> contents = stackList(yaml.getList("contents"));
-        target.getInventory().setContents(contents.toArray(new ItemStack[0]));
-        List<ItemStack> armor = stackList(yaml.getList("armor"));
-        target.getInventory().setArmorContents(armor.toArray(new ItemStack[0]));
+        // pad to the exact sizes the API expects, so hand-edited or truncated
+        // files cannot leave stale slots behind
+        target.getInventory().setContents(pad(stackList(yaml.getList("contents")), 36));
+        target.getInventory().setArmorContents(pad(stackList(yaml.getList("armor")), 4));
         List<ItemStack> extra = stackList(yaml.getList("extra"));
         if (!extra.isEmpty()) {
-            target.getInventory().setExtraContents(extra.toArray(new ItemStack[0]));
+            target.getInventory().setExtraContents(pad(extra, 1));
         }
         target.getInventory().setHeldItemSlot(
                 Math.min(8, Math.max(0, yaml.getInt("held-slot", 0))));
         return true;
+    }
+
+    /** Resizes a stack list to {@code size}, filling gaps with {@code null} (empty slot). */
+    private ItemStack[] pad(List<ItemStack> items, int size) {
+        ItemStack[] result = new ItemStack[size];
+        for (int i = 0; i < size; i++) {
+            result[i] = i < items.size() ? items.get(i) : null;
+        }
+        return result;
     }
 
     private List<ItemStack> stackList(List<?> raw) {
