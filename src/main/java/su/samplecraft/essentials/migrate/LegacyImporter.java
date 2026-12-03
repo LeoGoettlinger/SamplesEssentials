@@ -86,6 +86,10 @@ public final class LegacyImporter {
         if (npcs != null) {
             reports.add(npcs);
         }
+        Report hunt = importAdvancedHunt(plugins);
+        if (hunt != null) {
+            reports.add(hunt);
+        }
         return reports;
     }
 
@@ -191,11 +195,17 @@ public final class LegacyImporter {
             if (jars == null) {
                 return null;
             }
+            // the driver ships shaded inside a few of the old jars; try every jar
+            // that is likely to carry one before giving up
+            List<File> candidates = new ArrayList<>();
             for (File jar : jars) {
                 String lower = jar.getName().toLowerCase(Locale.ROOT);
-                if (!lower.contains("clan")) {
-                    continue;
+                if (lower.contains("clan") || lower.contains("shop") || lower.contains("orders")
+                        || lower.contains("inventoryrestore")) {
+                    candidates.add(jar);
                 }
+            }
+            for (File jar : candidates) {
                 try {
                     URLClassLoader loader = new URLClassLoader(
                             new URL[]{jar.toURI().toURL()}, getClass().getClassLoader());
@@ -359,6 +369,200 @@ public final class LegacyImporter {
             }
         }
         return new Report("inventorysave", imported, skipped, notes);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* advancedhunt                                                       */
+    /* ------------------------------------------------------------------ */
+
+    private Report importAdvancedHunt(File plugins) {
+        File legacy = firstExisting(plugins, "AdvancedHunt");
+        if (legacy == null) {
+            return null;
+        }
+        File database = new File(legacy, "database.db");
+        if (!database.isFile()) {
+            return new Report("advancedhunt", 0, 0, List.of("no database.db found"));
+        }
+        File collectionsFile = new File(plugin.getDataFolder(), "world/advancedhunt/collections.yml");
+        File playersFile = new File(plugin.getDataFolder(), "world/advancedhunt/players.yml");
+        File parent = collectionsFile.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            return new Report("advancedhunt", 0, 0, List.of("could not create " + parent));
+        }
+        YamlConfiguration collections = YamlConfiguration.loadConfiguration(collectionsFile);
+        YamlConfiguration players = YamlConfiguration.loadConfiguration(playersFile);
+        int imported = 0;
+        int skipped = 0;
+        List<String> notes = new ArrayList<>();
+        Connection connection = null;
+        try {
+            connection = openSqlite(database, plugins);
+            if (connection == null) {
+                return new Report("advancedhunt", 0, 0,
+                        List.of("no SQLite driver available - copy the data by hand"));
+            }
+            // collection id -> collection name, and the collection settings
+            Map<String, String> collectionNames = new LinkedHashMap<>();
+            try (Statement statement = connection.createStatement();
+                 ResultSet rows = statement.executeQuery(
+                         "SELECT id, name, enabled, single_player_find, hide_after_found, rewards "
+                                 + "FROM ah_collections")) {
+                while (rows.next()) {
+                    String name = rows.getString("name");
+                    collectionNames.put(rows.getString("id"), name);
+                    String base = "collections." + name.toLowerCase(Locale.ROOT) + ".";
+                    collections.set(base + "name", name);
+                    collections.set(base + "enabled", rows.getInt("enabled") != 0);
+                    collections.set(base + "single-player-find", rows.getInt("single_player_find") != 0);
+                    collections.set(base + "hide-after-found", rows.getInt("hide_after_found") != 0);
+                    writeRewards(collections, base + "rewards.", rows.getString("rewards"));
+                }
+            }
+            Map<String, String> treasureCollection = new LinkedHashMap<>();
+            try (Statement statement = connection.createStatement();
+                 ResultSet rows = statement.executeQuery(
+                         "SELECT id, collection_id, world, x, y, z, material FROM ah_treasures")) {
+                while (rows.next()) {
+                    String collectionId = rows.getString("collection_id");
+                    String collectionName = collectionNames.get(collectionId);
+                    if (collectionName == null) {
+                        skipped++;
+                        continue;
+                    }
+                    String base = "collections." + collectionName.toLowerCase(Locale.ROOT)
+                            + ".treasures." + rows.getString("world") + "_" + rows.getInt("x")
+                            + "_" + rows.getInt("y") + "_" + rows.getInt("z") + ".";
+                    if (collections.getConfigurationSection(base.substring(0, base.length() - 1)) != null) {
+                        skipped++;
+                        treasureCollection.put(rows.getString("id"), collectionName);
+                        continue;
+                    }
+                    collections.set(base + "world", rows.getString("world"));
+                    collections.set(base + "x", rows.getInt("x"));
+                    collections.set(base + "y", rows.getInt("y"));
+                    collections.set(base + "z", rows.getInt("z"));
+                    collections.set(base + "material", rows.getString("material"));
+                    treasureCollection.put(rows.getString("id"), collectionName);
+                    imported++;
+                }
+            }
+            // per-player progress: found.<collection>.<uuid> = [treasure, ...]
+            // the module stores the treasure key (world_x_y_z), so the old
+            // treasure ids are translated through the coordinate key
+            Map<String, String> treasureKeys = new LinkedHashMap<>();
+            try (Statement statement = connection.createStatement();
+                 ResultSet rows = statement.executeQuery(
+                         "SELECT id, world, x, y, z FROM ah_treasures")) {
+                while (rows.next()) {
+                    treasureKeys.put(rows.getString("id"),
+                            rows.getString("world") + "_" + rows.getInt("x")
+                                    + "_" + rows.getInt("y") + "_" + rows.getInt("z"));
+                }
+            }
+            int progress = 0;
+            try (Statement statement = connection.createStatement();
+                 ResultSet rows = statement.executeQuery(
+                         "SELECT player_uuid, treasure_id FROM ah_player_found")) {
+                while (rows.next()) {
+                    String collectionName = treasureCollection.get(rows.getString("treasure_id"));
+                    String treasureKey = treasureKeys.get(rows.getString("treasure_id"));
+                    if (collectionName == null || treasureKey == null) {
+                        continue;
+                    }
+                    String path = "found." + collectionName.toLowerCase(Locale.ROOT)
+                            + "." + rows.getString("player_uuid");
+                    List<String> keys = new ArrayList<>(players.getStringList(path));
+                    if (!keys.contains(treasureKey)) {
+                        keys.add(treasureKey);
+                    }
+                    players.set(path, keys);
+                    progress++;
+                }
+            }
+            collections.save(collectionsFile);
+            players.save(playersFile);
+            if (progress > 0) {
+                notes.add(progress + " found entries");
+            }
+        } catch (Exception e) {
+            notes.add("error: " + e.getMessage());
+        } finally {
+            if (connection != null) {
+                try {
+                    connection.close();
+                } catch (Exception ignored) {
+                    // nothing left to do
+                }
+            }
+        }
+        return new Report("advancedhunt", imported, skipped, notes);
+    }
+
+    /**
+     * Converts the old JSON reward list into the module's
+     * {@code rewards.commands} / {@code rewards.messages} lists. The old data used
+     * {@code cheatcoins add}, the currency plugin only understands {@code give},
+     * so that command is rewritten instead of silently failing at runtime.
+     */
+    private void writeRewards(YamlConfiguration yaml, String path, String json) {
+        if (json == null || json.isBlank()) {
+            return;
+        }
+        List<String> commands = new ArrayList<>();
+        List<String> messages = new ArrayList<>();
+        // the value never contains an unescaped comma, so splitting on the object
+        // separator is safe for the two-element objects the old plugin wrote
+        for (String chunk : json.split("\\}\\s*,\\s*\\{")) {
+            String type = valueOf(chunk, "type");
+            String value = valueOf(chunk, "value");
+            if (type == null || value == null) {
+                continue;
+            }
+            if ("COMMAND".equalsIgnoreCase(type)) {
+                commands.add(value.replace("cheatcoins add ", "cheatcoins give "));
+            } else {
+                messages.add(value);
+            }
+        }
+        if (!commands.isEmpty()) {
+            yaml.set(path + "commands", commands);
+        }
+        if (!messages.isEmpty()) {
+            yaml.set(path + "messages", messages);
+        }
+    }
+
+    /** Minimal extractor for a {@code "key":"value"} pair in the old reward JSON. */
+    private static String valueOf(String json, String key) {
+        String marker = "\"" + key + "\":\"";
+        int start = json.indexOf(marker);
+        if (start < 0) {
+            return null;
+        }
+        start += marker.length();
+        StringBuilder sb = new StringBuilder();
+        for (int i = start; i < json.length(); i++) {
+            char c = json.charAt(i);
+            if (c == '\\' && i + 1 < json.length()) {
+                char next = json.charAt(++i);
+                if (next == 'u' && i + 4 < json.length()) {
+                    try {
+                        sb.append((char) Integer.parseInt(json.substring(i + 1, i + 5), 16));
+                        i += 4;
+                        continue;
+                    } catch (NumberFormatException ignored) {
+                        // fall through and keep the literal escape
+                    }
+                }
+                sb.append(next);
+            } else if (c == '"') {
+                break;
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     /* ------------------------------------------------------------------ */
