@@ -445,6 +445,14 @@ public final class ProtectModule extends EssentialsModule implements Listener {
         });
     }
 
+    @EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        UUID uuid = event.getPlayer().getUniqueId();
+        lastArea.remove(uuid);
+        selections.remove(uuid);
+        selectionWorld.remove(uuid);
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDrop(org.bukkit.event.player.PlayerDropItemEvent event) {
         if (blocked(event.getPlayer(), "player_item_drop", event.getPlayer().getLocation())) {

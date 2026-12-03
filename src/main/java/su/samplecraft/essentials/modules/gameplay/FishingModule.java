@@ -68,6 +68,7 @@ public final class FishingModule extends EssentialsModule implements Listener {
         int duration = 10;
         int minimumPlayers = 1;
         List<String> times = new ArrayList<>();
+        List<String> blacklistedDays = new ArrayList<>();
         BossBar bossBar;
         long endsAt;
         boolean running;
@@ -83,8 +84,6 @@ public final class FishingModule extends EssentialsModule implements Listener {
     private final Map<String, Fish> fish = new LinkedHashMap<>();
     private final List<Competition> competitions = new ArrayList<>();
     private final Competition active = new Competition();
-    /** player uuid -> rarity id of the last caught custom fish, for /emf fish */
-    private final Map<UUID, String> lastCaught = new LinkedHashMap<>();
 
     public FishingModule(SamplesEssentials plugin) {
         super("gameplay", "fishing", "EvenMoreFish-2.5.1.jar",
@@ -175,6 +174,7 @@ public final class FishingModule extends EssentialsModule implements Listener {
             competition.duration = Math.max(1, section.getInt("duration", 10));
             competition.minimumPlayers = Math.max(1, section.getInt("minimum-players", 1));
             competition.times.addAll(section.getStringList("times"));
+            competition.blacklistedDays.addAll(section.getStringList("blacklisted-days"));
             competition.rewards1.addAll(section.getStringList("rewards.1"));
             competition.rewards2.addAll(section.getStringList("rewards.2"));
             competition.rewards3.addAll(section.getStringList("rewards.3"));
@@ -246,8 +246,15 @@ public final class FishingModule extends EssentialsModule implements Listener {
                 return;
             }
             lastTickMinute = now;
+            String day = java.time.LocalDate.now().getDayOfWeek().name();
             for (Competition competition : competitions) {
                 if (!competition.times.contains(now)) {
+                    continue;
+                }
+                // e.g. blacklisted-days: [SUNDAY, SATURDAY]
+                boolean blacklisted = competition.blacklistedDays.stream()
+                        .anyMatch(candidate -> candidate.equalsIgnoreCase(day));
+                if (blacklisted) {
                     continue;
                 }
                 if (onlineCompetitors() < competition.minimumPlayers) {
@@ -433,7 +440,6 @@ public final class FishingModule extends EssentialsModule implements Listener {
         fishItem.setItemMeta(meta);
 
         item.setItemStack(fishItem);
-        lastCaught.put(player.getUniqueId(), rarity.id());
 
         if (active.running && competitionAllowsFishing(player)) {
             boolean total = active.type.equals("LARGEST_TOTAL");

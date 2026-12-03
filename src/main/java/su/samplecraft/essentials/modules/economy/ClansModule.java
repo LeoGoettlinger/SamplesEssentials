@@ -85,6 +85,7 @@ public final class ClansModule extends EssentialsModule implements Listener {
         double baseZ;
         float baseYaw;
         String motd = "";
+        long lastUpkeep = 0L;
 
         int size() {
             return members.size();
@@ -145,6 +146,8 @@ public final class ClansModule extends EssentialsModule implements Listener {
         syncRepeat(ticks, ticks, this::save);
         // invite + cooldown housekeeping
         syncRepeat(200L, 600L, this::expireInvites);
+        // upkeep: charge the clan bank every N hours, punish when it cannot pay
+        syncRepeat(600L, 600L, this::collectUpkeep);
     }
 
     /* ------------------------------------------------------------------ */
@@ -187,6 +190,7 @@ public final class ClansModule extends EssentialsModule implements Listener {
             clan.allies.addAll(section.getStringList("allies"));
             clan.rivals.addAll(section.getStringList("rivals"));
             clan.motd = section.getString("motd", "");
+            clan.lastUpkeep = section.getLong("last-upkeep", 0L);
             if (section.isString("base.world")) {
                 clan.baseWorld = section.getString("base.world");
                 clan.baseX = section.getDouble("base.x");
@@ -235,6 +239,7 @@ public final class ClansModule extends EssentialsModule implements Listener {
             yaml.set(base + "allies", new ArrayList<>(clan.allies));
             yaml.set(base + "rivals", new ArrayList<>(clan.rivals));
             yaml.set(base + "motd", clan.motd);
+            yaml.set(base + "last-upkeep", clan.lastUpkeep);
             if (clan.baseWorld != null) {
                 yaml.set(base + "base.world", clan.baseWorld);
                 yaml.set(base + "base.x", clan.baseX);
@@ -374,6 +379,50 @@ public final class ClansModule extends EssentialsModule implements Listener {
             if (online != null) {
                 action.accept(online);
             }
+        }
+    }
+
+    /**
+     * Charges every clan the configured upkeep from its bank. If the bank cannot
+     * pay, the clan loses a level when {@code upkeep-penalty-level-drop} is on.
+     */
+    private void collectUpkeep() {
+        double cost = cfgDouble("upkeep-cost", 0);
+        int hours = Math.max(1, cfgInt("upkeep-interval-hours", 24));
+        if (cost <= 0) {
+            return;
+        }
+        boolean penalty = cfgBool("upkeep-penalty-level-drop", true);
+        long now = System.currentTimeMillis();
+        long intervalMillis = hours * 60L * 60L * 1000L;
+        boolean changed = false;
+        for (Clan clan : clans.values()) {
+            if (clan.lastUpkeep == 0L) {
+                clan.lastUpkeep = now;
+                changed = true;
+                continue;
+            }
+            if (now - clan.lastUpkeep < intervalMillis) {
+                continue;
+            }
+            clan.lastUpkeep = now;
+            changed = true;
+            if (clan.bank >= cost) {
+                clan.bank -= cost;
+                forEachMember(clan, member -> reply(member, "tax-paid", "amount", format(cost)));
+            } else {
+                clan.bank = 0;
+                if (penalty && clan.level > 1) {
+                    clan.level--;
+                    forEachMember(clan, member -> reply(member, "tax-failed-level",
+                            "level", String.valueOf(clan.level)));
+                } else {
+                    forEachMember(clan, member -> reply(member, "tax-failed-bankrupt"));
+                }
+            }
+        }
+        if (changed) {
+            save();
         }
     }
 
