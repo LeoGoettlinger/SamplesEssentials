@@ -263,6 +263,9 @@ public final class FishingModule extends EssentialsModule implements Listener {
         }
         if (System.currentTimeMillis() >= active.endsAt) {
             stop("time");
+            // a competition ending exactly on a scheduled minute must not swallow
+            // that schedule slot, so let the next tick re-read the clock
+            lastTickMinute = "";
             return;
         }
         float progress = Math.max(0f, Math.min(1f,

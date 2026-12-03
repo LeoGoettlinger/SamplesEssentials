@@ -91,6 +91,11 @@ public final class NpcsModule extends EssentialsModule implements Listener {
         final List<Action> actions = new ArrayList<>();
         UUID entityId;
 
+        /** stable map key for the visibility cache */
+        String jKey() {
+            return name.toLowerCase(Locale.ROOT);
+        }
+
         Location location() {
             World bukkit = org.bukkit.Bukkit.getWorld(world);
             return bukkit == null ? null : new Location(bukkit, x, y, z, yaw, pitch);
@@ -99,6 +104,8 @@ public final class NpcsModule extends EssentialsModule implements Listener {
 
     private final Map<String, Npc> npcs = new LinkedHashMap<>();
     private final Map<UUID, Long> lastInteraction = new LinkedHashMap<>();
+    /** player uuid -> npc id -> currently hidden, so visibility packets only change on transitions */
+    private final Map<UUID, Map<String, Boolean>> hidden = new LinkedHashMap<>();
 
     public NpcsModule(SamplesEssentials plugin) {
         super("gameplay", "npcs", "FancyNpcs-2.12.1.jar",
@@ -282,6 +289,11 @@ public final class NpcsModule extends EssentialsModule implements Listener {
     }
 
     private void removeEntity(Npc npc) {
+        String key = npc.jKey();
+        // drop cached visibility so a respawned entity is offered again
+        for (Map<String, Boolean> perPlayer : hidden.values()) {
+            perPlayer.remove(key);
+        }
         if (npc.entityId == null) {
             return;
         }
@@ -309,7 +321,7 @@ public final class NpcsModule extends EssentialsModule implements Listener {
                 spawn(npc);
                 continue;
             }
-            // distance based visibility: hide far away players' NPCs
+            // distance based visibility: only send packets when the state flips
             double maxDistance = npc.visibilityDistance > 0
                     ? npc.visibilityDistance
                     : cfgDouble("visibility_distance", 20);
@@ -317,12 +329,25 @@ public final class NpcsModule extends EssentialsModule implements Listener {
                 if (!player.getWorld().equals(entity.getWorld())) {
                     continue;
                 }
-                double distance = player.getLocation().distanceSquared(entity.getLocation());
-                if (maxDistance > 0 && distance > maxDistance * maxDistance) {
+                boolean shouldHide;
+                if (maxDistance > 0) {
+                    shouldHide = player.getLocation().distanceSquared(entity.getLocation())
+                            > maxDistance * maxDistance;
+                } else {
+                    shouldHide = false;
+                }
+                Map<String, Boolean> perPlayer = hidden.computeIfAbsent(
+                        player.getUniqueId(), uuid -> new LinkedHashMap<>());
+                Boolean wasHidden = perPlayer.get(npc.jKey());
+                if (wasHidden != null && wasHidden == shouldHide) {
+                    continue;
+                }
+                if (shouldHide) {
                     player.hideEntity(plugin, entity);
                 } else {
                     player.showEntity(plugin, entity);
                 }
+                perPlayer.put(npc.jKey(), shouldHide);
             }
             // turn to the closest player
             double turnDistance = npc.turnToPlayerDistance;
@@ -337,11 +362,17 @@ public final class NpcsModule extends EssentialsModule implements Listener {
                     }
                 }
                 if (closest != null) {
-                    Location target = entity.getLocation();
+                    // only turn when the angle actually changed, to avoid a
+                    // teleport (and its position packet) every interval
                     var direction = closest.getLocation().toVector()
-                            .subtract(target.toVector());
-                    target.setDirection(direction);
-                    entity.teleport(target);
+                            .subtract(entity.getLocation().toVector());
+                    if (direction.lengthSquared() > 1.0E-4) {
+                        Location target = entity.getLocation().clone();
+                        target.setDirection(direction);
+                        if (Math.abs(target.getYaw() - entity.getLocation().getYaw()) > 5f) {
+                            entity.teleport(target);
+                        }
+                    }
                 }
             }
         }
@@ -392,6 +423,7 @@ public final class NpcsModule extends EssentialsModule implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         lastInteraction.remove(event.getPlayer().getUniqueId());
+        hidden.remove(event.getPlayer().getUniqueId());
     }
 
     private void trigger(Npc npc, Player player, String clicked) {

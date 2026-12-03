@@ -61,18 +61,24 @@ public final class RankMenuModule extends EssentialsModule implements Listener {
         String displayName;
     }
 
-    /** Holder used to recognise our GUI clicks. */
+    /** Holder used to recognise our GUI clicks; one instance per opened inventory. */
     private static final class RankHolder implements InventoryHolder {
-        Inventory inventory;
+        private Inventory inventory;
 
         @Override
         public @NotNull Inventory getInventory() {
+            if (inventory == null) {
+                throw new IllegalStateException("Rank menu inventory was never assigned");
+            }
             return inventory;
+        }
+
+        void inventory(Inventory inventory) {
+            this.inventory = inventory;
         }
     }
 
     private final Map<String, Rank> ranks = new LinkedHashMap<>();
-    private final RankHolder holder = new RankHolder();
 
     public RankMenuModule(SamplesEssentials plugin) {
         super("economy", "rankmenu", "AxRankMenu-1.17.0.jar",
@@ -178,8 +184,9 @@ public final class RankMenuModule extends EssentialsModule implements Listener {
     private Inventory build(Player player) {
         String title = cfgString("title", "&0&lʀᴀɴᴋs");
         int rows = Math.min(6, Math.max(1, cfgInt("rows", 3)));
+        RankHolder holder = new RankHolder();
         Inventory inventory = plugin.getServer().createInventory(holder, rows * 9, Text.parse(title));
-        holder.inventory = inventory;
+        holder.inventory(inventory);
         for (Rank rank : ranks.values()) {
             if (rank.slot < 0 || rank.slot >= inventory.getSize()) {
                 continue;

@@ -434,10 +434,11 @@ public final class LegendaryWeaponsModule extends EssentialsModule implements Li
             return;
         }
         if (weapon.ability().equals("grow")) {
-            double bonus = midasBonus.merge(killer.getUniqueId(),
-                    cfgDouble("weapons.midas_sword.damage-per-kill", 2), Double::sum);
             double max = cfgDouble("weapons.midas_sword.max-damage", 25);
-            bonus = Math.min(bonus, max);
+            double bonus = Math.min(max, midasBonus.merge(killer.getUniqueId(),
+                    cfgDouble("weapons.midas_sword.damage-per-kill", 2), Double::sum));
+            // store the clamped value so the bonus stops growing at the cap
+            midasBonus.put(killer.getUniqueId(), bonus);
             reply(killer, "midas-upgrade", "damage",
                     String.format(Locale.ROOT, "%.0f", cfgDouble("weapons.midas_sword.initial-damage", 7) + bonus));
         }

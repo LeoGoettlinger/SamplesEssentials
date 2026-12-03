@@ -102,7 +102,7 @@ public final class EliteMobsModule extends EssentialsModule implements Listener 
         spawnTimeKey = new NamespacedKey(plugin, "elite_spawn_time");
         ensureDefaultFile("config.yml");
         reloadConfig();
-        ensureDirectory("custombosses");
+        extractBosses();
         loadBosses();
         command("elitemobs", new EmCommand());
         command("em", new EmCommand());
@@ -111,10 +111,29 @@ public final class EliteMobsModule extends EssentialsModule implements Listener 
         syncRepeat(100L, 100L, this::checkTimeouts);
     }
 
-    private void ensureDirectory(String name) {
-        File folder = new File(getModuleFolder(), name);
+    /** Every packaged custom boss is written out on first start. */
+    private static final List<String> PACKAGED_BOSSES = List.of(
+            "damage_test_dummy.yml",
+            "debt_collector.yml",
+            "necronomicon_skeleton.yml",
+            "necronomicon_zombie.yml",
+            "snoopy.yml",
+            "summonable_wolf.yml",
+            "test_boss.yml",
+            "the_living_dead.yml",
+            "the_returned.yml",
+            "transport_cannon_seat.yml",
+            "zombie_friends_friend.yml",
+            "zombie_parents_dad.yml",
+            "zombie_parents_mom.yml");
+
+    private void extractBosses() {
+        File folder = new File(getModuleFolder(), "custombosses");
         if (!folder.isDirectory()) {
             folder.mkdirs();
+        }
+        for (String boss : PACKAGED_BOSSES) {
+            ensureDefaultFile("custombosses/" + boss);
         }
     }
 
@@ -165,6 +184,18 @@ public final class EliteMobsModule extends EssentialsModule implements Listener 
     /* spawning                                                           */
     /* ------------------------------------------------------------------ */
 
+    /**
+     * EliteMobs writes gradients as {@code <g:#a:#b>text</g>}; Adventure expects
+     * {@code <gradient:#a:#b>text</gradient>}. Rewriting keeps the packaged boss
+     * names rendering as gradients instead of leaking raw tags into the name tag.
+     */
+    private static String normalizeFormatting(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return raw.replaceAll("<g:([^>]*)>", "<gradient:$1>").replace("</g>", "</gradient>");
+    }
+
     private int resolveLevel(Boss boss, Location location) {
         if (!boss.level.equalsIgnoreCase("dynamic")) {
             try {
@@ -208,8 +239,9 @@ public final class EliteMobsModule extends EssentialsModule implements Listener 
             maxHealth.setBaseValue(health);
         }
         entity.setHealth(health);
-        entity.customName(Text.parse(boss.name.replace("$bossLevel", levelTag(level))
-                .replace("$reinforcementLevel", levelTag(level))));
+        entity.customName(Text.parse(normalizeFormatting(boss.name
+                .replace("$bossLevel", levelTag(level))
+                .replace("$reinforcementLevel", levelTag(level)))));
         entity.setCustomNameVisible(true);
         entity.setSilent(boss.silent);
         if (!boss.ai) {
@@ -300,8 +332,9 @@ public final class EliteMobsModule extends EssentialsModule implements Listener 
         if (!boss.onDamagedMessages.isEmpty()) {
             String line = boss.onDamagedMessages.get(ThreadLocalRandom.current()
                     .nextInt(boss.onDamagedMessages.size()));
-            player.sendMessage(Text.parse(line.replace("$bossLevel", levelTag(levelOf(event.getEntity())))
-                    .replace("$name", boss.name)));
+            player.sendMessage(Text.parse(normalizeFormatting(line
+                    .replace("$bossLevel", levelTag(levelOf(event.getEntity())))
+                    .replace("$name", boss.name))));
         }
     }
 
@@ -325,8 +358,9 @@ public final class EliteMobsModule extends EssentialsModule implements Listener 
         if (!boss.onDamageMessages.isEmpty()) {
             String line = boss.onDamageMessages.get(ThreadLocalRandom.current()
                     .nextInt(boss.onDamageMessages.size()));
-            player.sendMessage(Text.parse(line.replace("$bossLevel", levelTag(levelOf(attacker)))
-                    .replace("$name", boss.name)));
+            player.sendMessage(Text.parse(normalizeFormatting(line
+                    .replace("$bossLevel", levelTag(levelOf(attacker)))
+                    .replace("$name", boss.name))));
         }
     }
 
@@ -377,7 +411,8 @@ public final class EliteMobsModule extends EssentialsModule implements Listener 
         if (cfgBool("announce-kills", true) && killer != null) {
             plugin.getServer().broadcast(Text.parse(msg("boss-killed",
                     "player", killer.getName(),
-                    "boss", boss.name.replace("$bossLevel", levelTag(level)))));
+                    "boss", normalizeFormatting(boss.name
+                            .replace("$bossLevel", levelTag(level))))));
         }
     }
 
