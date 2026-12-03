@@ -56,6 +56,24 @@ packetevents, GrimAC, LuckPerms, CoreProtect, EssentialsX, `nightcore`
 (NightExpress' plugin core library - it exposes no commands of its own),
 item-nbt-api (item serialisation API used by other plugins).
 
+## Migrating data from the old jars
+
+Run **`/samplese import`** once after installing. It looks for the legacy data
+folders next to the plugin and converts them into the merged module formats.
+The import is idempotent - existing entries are skipped, never overwritten, so it
+can be re-run safely.
+
+| Legacy folder | Read from | Written to |
+| --- | --- | --- |
+| `VRXClans/` (or `vrx-clans/`) | `Clans/database.db` (SQLite `vrx_clans`, `vrx_members`) | `economy/clans/clans.yml` |
+| `InventorySave/` | `<id>.yml` (`inventory.contents/armors/extras`) | `general/inventorysave/inventories/<id>.yml` |
+| `FancyNpcs/` | `npcs.yml` | `gameplay/npcs/npcs.yml` (only when the target is empty) |
+
+Not imported on purpose: `SetHomeGUI` (ships configs only, no player data),
+`Protect` (ships schematics only), `GravesX` (H2 database, the graves module has
+its own store). Those jars stay standalone, so their data stays where it is.
+
+
 ## Build & download
 
 Everything is built by GitHub Actions - no local toolchain needed.
@@ -195,6 +213,7 @@ missing keys fall back to English.
 | `/samplese modules` | grouped overview with the original jar per module |
 | `/samplese toggle <categoria/module>` | enable/disable a module at runtime |
 | `/samplese reload` | reload configs, modules and language files |
+| `/samplese import` | import data from the legacy plugin folders (see above) |
 
 
 > Requires **Java 25** at runtime - Paper 26.x is built for Java 25 and the

@@ -29,3 +29,7 @@ modules-header: "{prefix}<#7d5cff><bold>{categoria}"
 module-toggled: "{prefix}Module <white>{module}<gray> is now {state}<gray>."
 starterkit-failed: "{prefix}<red>The starter kit is not configured - check the module config.yml."
 world-guard: "{prefix}<red>You can't do that in this world."
+
+import-started: "{prefix}<gray>Scanning legacy plugin folders for player data..."
+import-nothing: "{prefix}<yellow>No legacy data folders found (VRXClans, InventorySave, FancyNpcs)."
+import-done: "{prefix}<green>Import finished for <white>{sources}<green> source(s). Restart or run <white>/samplese reload<green> to load the data."

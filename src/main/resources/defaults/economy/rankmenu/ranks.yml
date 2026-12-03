@@ -11,6 +11,8 @@ type: CHEST
 # ----- ITEMS -----
 
 Leather:
+  # higher weight = better rank; used by prevent-downgrading
+  weight: 1
   # the name of the rank
   rank: leather
   # set to "" to use the current server
@@ -42,6 +44,7 @@ Leather:
   - '[CLOSE] menu'
 
 Stone:
+  weight: 2
   rank: stone
   server: ''
   price: 100000.0
@@ -67,6 +70,7 @@ Stone:
   - '[CLOSE] menu'
 
 Iron:
+  weight: 3
   rank: eisen
   server: ''
   price: 500000.0
@@ -92,6 +96,7 @@ Iron:
   - '[CLOSE] menu'
 
 Gold:
+  weight: 4
   rank: gold
   server: ''
   price: 1000000.0
@@ -117,6 +122,7 @@ Gold:
   - '[CLOSE] menu'
 
 Diamond:
+  weight: 5
   rank: diamond
   server: ''
   price: 2000000.0
@@ -142,6 +148,7 @@ Diamond:
   - '[CLOSE] menu'
 
 Netherite:
+  weight: 6
   rank: netherite
   server: ''
   price: 10000000.0

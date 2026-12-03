@@ -128,7 +128,26 @@ public final class RankMenuModule extends EssentialsModule implements Listener {
             rank.buyActions = section.getStringList("buy-actions");
             ranks.put(key.toLowerCase(Locale.ROOT), rank);
         }
+        deriveMissingWeights();
         plugin.getLogger().info("Rank menu ranks loaded: " + ranks.size());
+    }
+
+    /**
+     * The original AxRankMenu read rank weights from LuckPerms permissions, so a
+     * copied {@code ranks.yml} usually has no {@code weight} field at all. Without
+     * a weight {@code prevent-downgrading} silently stops working, so ranks that
+     * did not declare one inherit their position in the price order.
+     */
+    private void deriveMissingWeights() {
+        List<Rank> ordered = new ArrayList<>(ranks.values());
+        ordered.sort(java.util.Comparator.comparingDouble(rank -> rank.price));
+        int next = 1;
+        for (Rank rank : ordered) {
+            if (rank.weight <= 0) {
+                rank.weight = next;
+            }
+            next = Math.max(next, rank.weight) + 1;
+        }
     }
 
     private double price(Rank rank, Player player) {

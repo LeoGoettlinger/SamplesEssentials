@@ -154,6 +154,22 @@ public final class ModuleManager {
             sender.sendMessage(plugin.getLang().component("reloaded"));
             return true;
         }
+        if (args[0].equalsIgnoreCase("import")) {
+            sender.sendMessage(plugin.getLang().component("import-started"));
+            java.util.List<su.samplecraft.essentials.migrate.LegacyImporter.Report> reports =
+                    new su.samplecraft.essentials.migrate.LegacyImporter(plugin).run();
+            if (reports.isEmpty()) {
+                sender.sendMessage(plugin.getLang().component("import-nothing"));
+                return true;
+            }
+            for (var report : reports) {
+                sender.sendMessage(su.samplecraft.essentials.util.Text.parse(
+                        "<gray> - <white>" + report.summary()));
+            }
+            sender.sendMessage(plugin.getLang().component("import-done",
+                    "sources", String.valueOf(reports.size())));
+            return true;
+        }
         if (args[0].equalsIgnoreCase("version")) {
             sender.sendMessage(plugin.getLang().component("version",
                     "version", plugin.getPluginMeta().getVersion()));
