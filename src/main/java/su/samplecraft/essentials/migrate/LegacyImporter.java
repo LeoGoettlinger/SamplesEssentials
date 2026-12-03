@@ -5,7 +5,10 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import su.samplecraft.essentials.SamplesEssentials;
 
 import java.io.File;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.sql.Connection;
+import java.sql.Driver;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -15,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.UUID;
 
 /**
@@ -119,22 +123,31 @@ public final class LegacyImporter {
         if (!database.isFile()) {
             return new Report("clans", 0, 0, List.of("no database.db in " + legacy.getName()));
         }
+        File parent = target.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            return new Report("clans", 0, 0, List.of("could not create " + parent));
+        }
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(target);
         int imported = 0;
         int skipped = 0;
         List<String> notes = new ArrayList<>();
-        try (Connection connection = DriverManager.getConnection(
-                "jdbc:sqlite:" + database.getAbsolutePath())) {
-            Map<String, List<Object[]>> members = readMembers(connection);
+        Connection connection = null;
+        try {
+            connection = openSqlite(database, plugins);
+            if (connection == null) {
+                return new Report("clans", 0, 0,
+                        List.of("no SQLite driver available - copy the data by hand"));
+            }
+            Map<String, List<String[]>> members = readMembers(connection);
             try (Statement statement = connection.createStatement();
                  ResultSet rows = statement.executeQuery("SELECT * FROM vrx_clans")) {
                 ResultSetMetaData meta = rows.getMetaData();
                 while (rows.next()) {
-                    Map<String, Object> row = new LinkedHashMap<>();
+                    Map<String, String> row = new LinkedHashMap<>();
                     for (int i = 1; i <= meta.getColumnCount(); i++) {
-                        row.put(meta.getColumnName(i), rows.getObject(i));
+                        row.put(meta.getColumnName(i), rows.getString(i));
                     }
-                    String name = str(row.get("name"));
+                    String name = row.get("name");
                     if (name == null || name.isBlank()) {
                         continue;
                     }
@@ -150,24 +163,70 @@ public final class LegacyImporter {
             yaml.save(target);
         } catch (Exception e) {
             notes.add("error: " + e.getMessage());
+        } finally {
+            if (connection != null) {
+                try {
+                    connection.close();
+                } catch (Exception ignored) {
+                    // nothing left to do
+                }
+            }
         }
         return new Report("clans", imported, skipped, notes);
     }
 
-    private Map<String, List<Object[]>> readMembers(Connection connection) throws Exception {
-        Map<String, List<Object[]>> members = new LinkedHashMap<>();
+    /**
+     * Opens the legacy SQLite database. Bukkit does not guarantee a SQLite driver,
+     * but the old clan jar shades one in, so that is used as a fallback.
+     */
+    /** Kept alive for the lifetime of the importer: the driver reads from its jar lazily. */
+    private static URLClassLoader driverLoader;
+
+    private Connection openSqlite(File database, File plugins) {
+        String url = "jdbc:sqlite:" + database.getAbsolutePath();
+        try {
+            return DriverManager.getConnection(url);
+        } catch (Exception first) {
+            File[] jars = plugins.listFiles((dir, fileName) -> fileName.endsWith(".jar"));
+            if (jars == null) {
+                return null;
+            }
+            for (File jar : jars) {
+                String lower = jar.getName().toLowerCase(Locale.ROOT);
+                if (!lower.contains("clan")) {
+                    continue;
+                }
+                try {
+                    URLClassLoader loader = new URLClassLoader(
+                            new URL[]{jar.toURI().toURL()}, getClass().getClassLoader());
+                    Class<?> driverClass = Class.forName("org.sqlite.JDBC", true, loader);
+                    Driver driver = (Driver) driverClass.getDeclaredConstructor().newInstance();
+                    Connection connection = driver.connect(url, new Properties());
+                    // the loader must stay open while the connection is used
+                    driverLoader = loader;
+                    return connection;
+                } catch (Exception ignored) {
+                    // try the next jar
+                }
+            }
+            return null;
+        }
+    }
+
+    private Map<String, List<String[]>> readMembers(Connection connection) throws Exception {
+        Map<String, List<String[]>> members = new LinkedHashMap<>();
         try (Statement statement = connection.createStatement();
              ResultSet rows = statement.executeQuery("SELECT uuid, clan_name, rank FROM vrx_members")) {
             while (rows.next()) {
-                members.computeIfAbsent(str(rows.getString("clan_name")), key -> new ArrayList<>())
-                        .add(new Object[]{str(rows.getString("uuid")), str(rows.getString("rank"))});
+                members.computeIfAbsent(rows.getString("clan_name"), key -> new ArrayList<>())
+                        .add(new String[]{rows.getString("uuid"), rows.getString("rank")});
             }
         }
         return members;
     }
 
     private void writeClan(YamlConfiguration yaml, String path, String name,
-                           Map<String, Object> row, List<Object[]> members) {
+                           Map<String, String> row, List<String[]> members) {
         yaml.set(path + ".name", name);
         yaml.set(path + ".bank", num(row.get("bank")));
         yaml.set(path + ".level", Math.max(1, (int) num(row.get("level"))));
@@ -193,9 +252,9 @@ public final class LegacyImporter {
             yaml.set(path + ".base.yaw", num(row.get("bYaw")));
         }
         String leader = null;
-        for (Object[] member : members) {
-            String uuid = (String) member[0];
-            String rank = (String) member[1];
+        for (String[] member : members) {
+            String uuid = member[0];
+            String rank = member[1];
             if (uuid == null || uuid.isBlank()) {
                 continue;
             }
@@ -276,9 +335,22 @@ public final class LegacyImporter {
                     // already in the new flat layout
                     converted = old;
                 } else {
-                    converted.set("contents", inventory.getList("contents"));
-                    converted.set("armor", inventory.getList("armors"));
-                    converted.set("extra", inventory.getList("extras"));
+                    // The old plugin stored PlayerInventory#getContents(): the 36 main
+                    // slots followed by the four armour slots and the offhand slot.
+                    // The merged module keeps them separate, so split the tail off.
+                    List<?> contents = orEmpty(inventory.getList("contents"));
+                    List<?> main = contents.size() > 36 ? contents.subList(0, 36) : contents;
+                    List<?> armors = orEmpty(inventory.getList("armors"));
+                    if (armors.isEmpty() && contents.size() >= 40) {
+                        armors = new ArrayList<>(contents.subList(36, 40));
+                    }
+                    List<?> extras = orEmpty(inventory.getList("extras"));
+                    if (extras.isEmpty() && contents.size() >= 41) {
+                        extras = java.util.Collections.singletonList(contents.get(40));
+                    }
+                    converted.set("contents", main);
+                    converted.set("armor", armors);
+                    converted.set("extra", extras);
                 }
                 converted.save(target);
                 imported++;
@@ -328,6 +400,10 @@ public final class LegacyImporter {
     /* ------------------------------------------------------------------ */
     /* small helpers                                                      */
     /* ------------------------------------------------------------------ */
+
+    private static List<?> orEmpty(List<?> list) {
+        return list == null ? List.of() : list;
+    }
 
     private static String str(Object value) {
         return value == null ? null : String.valueOf(value);
