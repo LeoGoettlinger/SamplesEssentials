@@ -90,6 +90,10 @@ public final class LegacyImporter {
         if (hunt != null) {
             reports.add(hunt);
         }
+        Report pvp = importPvp(plugins);
+        if (pvp != null) {
+            reports.add(pvp);
+        }
         return reports;
     }
 
@@ -566,6 +570,78 @@ public final class LegacyImporter {
     }
 
     /* ------------------------------------------------------------------ */
+    /* pvp                                                                */
+    /* ------------------------------------------------------------------ */
+
+    private Report importPvp(File plugins) {
+        File legacy = firstExisting(plugins, "PvPManager");
+        if (legacy == null) {
+            return null;
+        }
+        File database = new File(legacy, "database.db");
+        if (!database.isFile()) {
+            return new Report("pvp", 0, 0, List.of("no database.db found"));
+        }
+        File target = new File(plugin.getDataFolder(), "moderation/pvp/players.yml");
+        File parent = target.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            return new Report("pvp", 0, 0, List.of("could not create " + parent));
+        }
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(target);
+        int imported = 0;
+        int skipped = 0;
+        List<String> notes = new ArrayList<>();
+        Connection connection = null;
+        try {
+            connection = openSqlite(database, plugins);
+            if (connection == null) {
+                return new Report("pvp", 0, 0,
+                        List.of("no SQLite driver available - copy the data by hand"));
+            }
+            long now = System.currentTimeMillis();
+            try (Statement statement = connection.createStatement();
+                 ResultSet rows = statement.executeQuery(
+                         "SELECT uuid, name, pvpstatus, newbie, newbie_timeleft FROM pmr_users")) {
+                while (rows.next()) {
+                    String uuid = rows.getString("uuid");
+                    if (uuid == null || uuid.isBlank()) {
+                        continue;
+                    }
+                    String path = "players." + uuid;
+                    if (yaml.getConfigurationSection(path) != null) {
+                        skipped++;
+                        continue;
+                    }
+                    yaml.set(path + ".name", rows.getString("name"));
+                    // pvpstatus 1 means PvP is on, which is the module default
+                    if (rows.getInt("pvpstatus") == 0) {
+                        yaml.set(path + ".pvp", false);
+                    }
+                    if (rows.getInt("newbie") != 0) {
+                        long left = rows.getLong("newbie_timeleft");
+                        if (left > 0) {
+                            yaml.set(path + ".newbie-until", now + left * 1000L);
+                        }
+                    }
+                    imported++;
+                }
+            }
+            yaml.save(target);
+        } catch (Exception e) {
+            notes.add("error: " + e.getMessage());
+        } finally {
+            if (connection != null) {
+                try {
+                    connection.close();
+                } catch (Exception ignored) {
+                    // nothing left to do
+                }
+            }
+        }
+        return new Report("pvp", imported, skipped, notes);
+    }
+
+    /* ------------------------------------------------------------------ */
     /* npcs                                                               */
     /* ------------------------------------------------------------------ */
 
@@ -629,6 +705,7 @@ public final class LegacyImporter {
 
     /** Only used by the command layer to describe what will be looked at. */
     public static List<String> supportedSources() {
-        return List.of("VRXClans (SQLite)", "InventorySave (yml)", "FancyNpcs (npcs.yml)");
+        return List.of("VRXClans (SQLite)", "InventorySave (yml)", "FancyNpcs (npcs.yml)",
+                "AdvancedHunt (SQLite)", "PvPManager (SQLite)");
     }
 }

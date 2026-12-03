@@ -20,6 +20,7 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.permissions.PermissionDefault;
 import org.jetbrains.annotations.NotNull;
 import su.samplecraft.essentials.SamplesEssentials;
+import su.samplecraft.essentials.config.ModuleStorage;
 import su.samplecraft.essentials.module.EssentialsModule;
 import su.samplecraft.essentials.util.Text;
 
@@ -57,6 +58,8 @@ public final class PvPModule extends EssentialsModule implements Listener {
     private final Map<UUID, Long> newbieUntil = new HashMap<>();
     private final Map<UUID, BossBar> newbieBars = new HashMap<>();
     private final Map<UUID, Boolean> pvpEnabled = new HashMap<>();
+    /** Persists the toggle and the newbie countdown; the old plugin did the same. */
+    private ModuleStorage storage;
 
     public PvPModule(SamplesEssentials plugin) {
         super("moderation", "pvp", "PvPManager.jar",
@@ -73,13 +76,16 @@ public final class PvPModule extends EssentialsModule implements Listener {
         ensurePermission("samplese.pvp.bypass", "Bypass combat restrictions", PermissionDefault.OP);
         ensureDefaultFile("config.yml");
         reloadConfig();
+        storage = new ModuleStorage(plugin, getDataFolder(), "players.yml");
         pvpEnabled.clear();
         newbieUntil.clear();
+        loadPlayers();
         command("pvp", new PvPCommand());
         command("pvpstatus", new StatusCommand());
         command("newbie", new NewbieCommand());
         command("tag", new TagCommand());
         onDisableHook(this::unbindCommands);
+        onDisableHook(this::savePlayers);
         onDisableHook(this::clearAll);
         listen(this);
         syncRepeat(10L, 10L, this::tick);
@@ -94,6 +100,57 @@ public final class PvPModule extends EssentialsModule implements Listener {
         newbieBars.clear();
         tagUntil.clear();
         newbieUntil.clear();
+    }
+
+    private void persistToggle(UUID uuid, boolean enabled) {
+        if (storage != null) {
+            storage.yaml().set("players." + uuid + ".pvp", enabled);
+            storage.saveLater();
+        }
+    }
+
+    private void loadPlayers() {
+        var section = storage.yaml().getConfigurationSection("players");
+        if (section == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (String key : section.getKeys(false)) {
+            UUID uuid;
+            try {
+                uuid = UUID.fromString(key);
+            } catch (IllegalArgumentException ignored) {
+                continue;
+            }
+            boolean enabled = section.getBoolean(key + ".pvp", true);
+            if (!enabled) {
+                pvpEnabled.put(uuid, false);
+            }
+            long newbie = section.getLong(key + ".newbie-until", 0L);
+            if (newbie > now) {
+                newbieUntil.put(uuid, newbie);
+            }
+        }
+        plugin.getLogger().info("Loaded PvP state for " + section.getKeys(false).size() + " players");
+    }
+
+    /** Writes the toggle and every still running newbie protection. */
+    private void savePlayers() {
+        if (storage == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (Map.Entry<UUID, Boolean> entry : pvpEnabled.entrySet()) {
+            storage.yaml().set("players." + entry.getKey() + ".pvp", entry.getValue());
+        }
+        for (Map.Entry<UUID, Long> entry : newbieUntil.entrySet()) {
+            if (entry.getValue() > now) {
+                storage.yaml().set("players." + entry.getKey() + ".newbie-until", entry.getValue());
+            } else {
+                storage.yaml().set("players." + entry.getKey() + ".newbie-until", null);
+            }
+        }
+        storage.save();
     }
 
     /* ------------------------------------------------------------------ */
@@ -251,6 +308,7 @@ public final class PvPModule extends EssentialsModule implements Listener {
 
     private void setPvp(Player player, boolean state) {
         pvpEnabled.put(player.getUniqueId(), state);
+        persistToggle(player.getUniqueId(), state);
         toggleCooldown.put(player.getUniqueId(), System.currentTimeMillis()
                 + Math.max(0, cfgInt("pvp-toggle.cooldown", 15)) * 1000L);
         reply(player, state ? "pvp-toggle.enabled" : "pvp-toggle.disabled");
@@ -479,6 +537,7 @@ public final class PvPModule extends EssentialsModule implements Listener {
                         return true;
                     }
                     pvpEnabled.put(target.getUniqueId(), state);
+                    persistToggle(target.getUniqueId(), state);
                     reply(sender, "pvp-toggle.admin-changed", "player", target.getName(),
                             "state", state ? "on" : "off");
                     return true;
@@ -505,6 +564,7 @@ public final class PvPModule extends EssentialsModule implements Listener {
                 return true;
             }
             pvpEnabled.put(target.getUniqueId(), state);
+            persistToggle(target.getUniqueId(), state);
             reply(sender, "pvp-toggle.admin-changed", "player", target.getName(),
                     "state", state ? "on" : "off");
             return true;

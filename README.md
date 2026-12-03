@@ -68,6 +68,8 @@ can be re-run safely.
 | `VRXClans/` (or `vrx-clans/`) | `Clans/database.db` (SQLite `vrx_clans`, `vrx_members`) | `economy/clans/clans.yml` |
 | `InventorySave/` | `<id>.yml` (`inventory.contents/armors/extras`) | `general/inventorysave/inventories/<id>.yml` |
 | `FancyNpcs/` | `npcs.yml` | `gameplay/npcs/npcs.yml` (only when the target is empty) |
+| `AdvancedHunt/` | `database.db` (`ah_collections`, `ah_treasures`, `ah_player_found`) | `world/advancedhunt/collections.yml` + `players.yml` |
+| `PvPManager/` | `database.db` (`pmr_users`) | `moderation/pvp/players.yml` (PvP toggle + newbie protection) |
 
 Not imported on purpose: `SetHomeGUI` (ships configs only, no player data),
 `Protect` (ships schematics only). `GravesX` is a special case: its H2 store
