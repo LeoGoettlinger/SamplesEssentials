@@ -1,0 +1,12 @@
+# Target selectors (merged EssentialsXSelectors port)
+# Expands @a, @p, @r, @s (and @a[...] etc.) into one command run per player.
+enabled: true
+# offer selectors in tab completion when a command suggests '*' (itself the
+# Bukkit convention for "a player name goes here")
+tab-completion: true
+# tell the sender how many players a selector expanded to
+announce-expansion: true
+# refuse expansions above this many players (protects against a stray @a)
+max-targets: 100
+# send a message when the sender lacks the permission for that selector
+deny-message: true

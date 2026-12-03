@@ -53,7 +53,8 @@ separate jar.
 Not merged - the modules integrate with them instead: VaultUnlocked,
 PlaceholderAPI, Skript, FastAsyncWorldEdit, ViaVersion/ViaBackwards,
 packetevents, GrimAC, LuckPerms, CoreProtect, EssentialsX, `nightcore`
-(NightExpress' plugin core library - it exposes no commands of its own).
+(NightExpress' plugin core library - it exposes no commands of its own),
+item-nbt-api (item serialisation API used by other plugins).
 
 ## Build & download
 
@@ -94,7 +95,7 @@ missing keys fall back to English.
 
 ## Modules
 
-48 modules, all toggled from `config.yml` and `/samplese toggle`.
+49 modules, all toggled from `config.yml` and `/samplese toggle`.
 
 ### chat
 
@@ -143,6 +144,7 @@ missing keys fall back to English.
 | `inventorysave` | InventorySave-0.1.jar | Save and load player inventories by id |
 | `localinventory` | LocalInventory-1.0.jar | Save, clear and restore your inventory (/sli, /lli, /ali) |
 | `rewards` | LushRewards-3.3.2.jar | Daily streak rewards and playtime reward goals with GUI |
+| `selectors` | EssentialsXSelectors_v2.1.1.jar | Target selectors (@a, @p, @r, @s) for commands that only take player names |
 | `signitem` | RHSignItem-Paper-1.21_R9.jar | Signs, locks and renames items (lore signature with signer + date) |
 | `starterkit` | StarterKitV2.jar | First-join starter kit with /starterkit |
 

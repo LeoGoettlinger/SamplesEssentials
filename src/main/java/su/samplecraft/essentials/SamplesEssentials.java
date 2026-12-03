@@ -33,6 +33,7 @@ import su.samplecraft.essentials.modules.gameplay.LevelToolsModule;
 import su.samplecraft.essentials.modules.gameplay.OpenSitModule;
 import su.samplecraft.essentials.modules.gameplay.SpawnElytraModule;
 import su.samplecraft.essentials.modules.world.XaeroModule;
+import su.samplecraft.essentials.modules.general.SelectorsModule;
 import su.samplecraft.essentials.modules.general.InventorySaveModule;
 import su.samplecraft.essentials.modules.general.SignItemModule;
 import su.samplecraft.essentials.modules.general.LocalInventoryModule;
@@ -125,6 +126,7 @@ public final class SamplesEssentials extends JavaPlugin {
         moduleManager.register(new EliteMobsModule(this));
         moduleManager.register(new NpcsModule(this));
         moduleManager.register(new FishingModule(this));
+        moduleManager.register(new SelectorsModule(this));
         moduleManager.register(new InventorySaveModule(this));
         moduleManager.register(new RankMenuModule(this));
         moduleManager.register(new LegendaryWeaponsModule(this));

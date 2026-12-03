@@ -412,6 +412,21 @@ permissions:
   samplese.bounty:
     description: Use the bounty system
     default: true
+  samplese.selectors:
+    description: Use target selectors in commands
+    default: true
+  samplese.selectors.all:
+    description: Use the @a selector
+    default: op
+  samplese.selectors.closest:
+    description: Use the @p selector
+    default: true
+  samplese.selectors.random:
+    description: Use the @r selector
+    default: true
+  samplese.selectors.self:
+    description: Use the @s selector
+    default: true
   samplese.darkdrop:
     description: Start a DarkDrop
     default: op

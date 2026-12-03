@@ -1,0 +1,5 @@
+no-permission: "{prefix}&cYou don't have permission to use that selector."
+invalid-selector: "{prefix}&cInvalid selector: &f%error%"
+no-targets: "{prefix}&7No players matched &f%selector%&7."
+too-many-targets: "{prefix}&cThat selector matched &f%count% &cplayers (limit &f%limit%&c)."
+expanded: "{prefix}&7Ran the command for &f%count% &7players (&f%selector%&7)."
