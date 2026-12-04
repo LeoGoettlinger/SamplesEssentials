@@ -147,7 +147,7 @@ public final class TradeModule extends EssentialsModule implements Listener {
      */
     private void loadToggles() {
         toggledOff.clear();
-        var section = config.getConfigurationSection("toggled");
+        var section = config().getConfigurationSection("toggled");
         if (section == null) {
             return;
         }
