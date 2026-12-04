@@ -11,3 +11,7 @@ build/
 # Decompiler scratch
 vineflower.jar
 decompiled-tmp/
+
+# sqlite scratch files created by reading the legacy databases
+*.db-wal
+*.db-shm

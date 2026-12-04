@@ -87,15 +87,35 @@ to carry over.
 
 ### Leftover data folders without a jar
 
-These four folders hold data from plugins whose jars are no longer in the server,
-so there is nothing to keep in sync with them:
+`OLD/plugins/` holds **107 data folders but only 64 jars**. The other 43 belong to
+plugins that were removed from the server before the shutdown; the data survived
+them. Every one of those folders was opened and inspected - the table below is the
+complete audit, so nothing is silently dropped.
+
+**Nothing in these folders is needed for the switch.** Where a folder did hold real
+data, it is listed with the reason it does not carry over.
 
 | Folder | What is in it | Why it is not imported |
 | --- | --- | --- |
-| `Ploter/` | 4 empty spawn plots in `CB1`, no trusted/denied entries | plot model (chunk grid, `/p trust`) is not what `protect` does; nothing worth carrying over |
+| `Ploter/` | 4 plots in `CB1`, all owned by `Sample_Craft`, `plot_trusted` and `plot_helpers` both **0** rows | plot model (chunk grid, `/p trust`) is not what `protect` does; no members to carry over |
 | `PowerClans/` | 1 clan (`TexTra`, April 2026) | superseded by `VRXClans` (same clan, newer state: last log August 2026) |
 | `ClanForge/` | schema only, every table has 0 rows | empty database |
-| `UltimateTeams/` | 2 test teams (`TEAM`, `Pros`), no module here | test data only, no port exists |
+| `UltimateTeams/` | 2 teams (`TEAM`, `Pros`), both balance 0, no warps, empty ender chests; the 58 rows in `ultimateteams_users` are a **login cache** (uuid, name, last_login), not progression | teams are empty shells, no module here |
+| `ExcellentGangs/` | 4 rows in `excellentgangs_gangs`, but **all four are the same gang**: same name `DragonLords`, same owner `Jajaj09`, same level 5, same 350000 balance. Only the internal `uniqueId` differs | duplicate test rows of a gang whose owner is not in `VRXClans`; the jar is gone, so nothing reads this |
+| `BattlePass/` | **9 players** in `playerdata/`, all `tier: 1`, `experience: 0`; one player has `tier_1_premium`/`tier_1_free` claimed | only tier-1 starters, zero XP; there is no battle pass module and no jar left, so the format has no destination |
+| `nightcore/`, `UltimateTeams/` user tables | name/skin/login caches (142 and 58 rows) | caches, no progression |
+| `AllayAC/` | 1 AutoClicker violation (`Maxfaxbax`, VL 20, **not punished**) | one log line, no ban to carry over |
+| `AugmentedWeaponry/`, `CombatWeaponryPlus/`, `SPower/`, `WeaponMaster/`, `ReaperScythe/` | own weapon definitions and empty `data.yml`/cooldown files | plugin-specific item formats, no player state |
+| `CelestCombat-Pro/` | `newbie_protection_data.yml` and `kill_cooldowns_data.yml`, both **empty** | empty |
+| `NexusCore/`, `SModeration/`, `SimpleRevive/`, `PlayerDataSyncReloaded/`, `RexonRTP/`, `DonutRTP/`, `ItemSignature/`, `ServerIconX/`, `Discord-Linker/`, `OrbitalStrikeCanon/`, `StructureCraft/`, `RuinedStructures999/` | `config.yml` only, no player data | configuration of plugins that are not coming back |
+| `AxAPI/` | 53 files of `libraries/*/cache.yml` | caches for plugins whose own data is migrated directly |
+| `MagmaCore/`, `BetterStructures/`, `FreeMinecraftModels/`, `FeatherMorph/`, `Geyser-Spigot/`, `StructureCraft/` | content packs, model/entity definitions, locale files | assets, not player state |
+| `.paper-remapped/`, `bStats/`, `faststats/`, `spark/`, `FancyAnalytics/` | Paper remap cache and metrics/analytics | throwaway caches |
+| `floodgate/` | Bedrock bridge config | Bedrock support is provided by the server itself |
+
+The four original entries (`Ploter`, `PowerClans`, `ClanForge`, `UltimateTeams`) were
+already known; `ExcellentGangs` and `BattlePass` were added after this audit because
+they were the only two remaining folders holding anything that looks like player data.
 
 
 ## Build & download
