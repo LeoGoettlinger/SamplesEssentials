@@ -132,11 +132,35 @@ public final class TradeModule extends EssentialsModule implements Listener {
         ensurePermission("samplese.trade.admin", "Administer trades", PermissionDefault.OP);
         ensureDefaultFile("config.yml");
         reloadConfig();
+        loadToggles();
         command("trade", new TradeCommand());
         onDisableHook(this::unbindCommands);
         onDisableHook(this::abortAll);
         listen(this);
         syncRepeat(10L, 10L, this::tick);
+    }
+
+    /**
+     * The toggle was written to {@code config.yml} on every change but never read
+     * back, so {@code /trade toggle} silently reset on every restart. The old
+     * plugin kept {@code toggled.yml} for exactly this.
+     */
+    private void loadToggles() {
+        toggledOff.clear();
+        var section = config.getConfigurationSection("toggled");
+        if (section == null) {
+            return;
+        }
+        for (String key : section.getKeys(false)) {
+            try {
+                toggledOff.add(UUID.fromString(key));
+            } catch (IllegalArgumentException ignored) {
+                // stale or hand-edited key
+            }
+        }
+        if (!toggledOff.isEmpty()) {
+            plugin.getLogger().info("Loaded " + toggledOff.size() + " trade opt-outs");
+        }
     }
 
     private void abortAll() {

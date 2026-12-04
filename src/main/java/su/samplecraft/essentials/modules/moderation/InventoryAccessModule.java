@@ -47,7 +47,11 @@ import java.util.WeakHashMap;
  */
 public final class InventoryAccessModule extends EssentialsModule implements Listener {
 
-    private record Session(String type, UUID targetId, String targetName) {
+    /**
+     * {@code inventory} is the live view the admin is editing; it is kept so a
+     * shutdown can still write the edits back before the viewer is disconnected.
+     */
+    private record Session(String type, UUID targetId, String targetName, Inventory inventory) {
     }
 
     private final Map<UUID, Session> sessions = new HashMap<>();
@@ -72,10 +76,16 @@ public final class InventoryAccessModule extends EssentialsModule implements Lis
         command("openender", new InventoryCommand(false));
         onDisableHook(() -> {
             unbindCommands();
-            sessions.keySet().forEach(id -> {
-                Player player = plugin.getServer().getPlayer(id);
-                if (player != null) {
-                    player.closeInventory();
+            // flush first: closing the inventory fires InventoryCloseEvent, but a
+            // session must not depend on that during shutdown
+            sessions.forEach((id, session) -> {
+                Player viewer = plugin.getServer().getPlayer(id);
+                if (viewer != null) {
+                    if (viewer.hasPermission("samplese.openinv.modify")
+                            || viewer.getUniqueId().equals(session.targetId())) {
+                        writeBack(viewer, session, session.inventory());
+                    }
+                    viewer.closeInventory();
                 }
             });
             sessions.clear();
@@ -135,7 +145,7 @@ public final class InventoryAccessModule extends EssentialsModule implements Lis
             inventory.setItem(i, contents[i]);
         }
         sessions.put(viewer.getUniqueId(), new Session(ender ? "ender" : "inv", target.getUniqueId(),
-                target.getName() == null ? "?" : target.getName()));
+                target.getName() == null ? "?" : target.getName(), inventory));
         viewer.openInventory(inventory);
     }
 
