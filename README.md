@@ -53,7 +53,7 @@ separate jar.
 
 Not merged - the modules integrate with them instead: VaultUnlocked,
 PlaceholderAPI, Skript, FastAsyncWorldEdit, ViaVersion/ViaBackwards,
-packetevents, GrimAC, LuckPerms, CoreProtect, EssentialsX, `nightcore`
+packetevents, GrimAC, LuckPerms, CoreProtect, `nightcore`
 (NightExpress' plugin core library - it exposes no commands of its own),
 item-nbt-api (item serialisation API used by other plugins).
 
@@ -73,9 +73,11 @@ can be re-run safely.
 | `PvPManager/` | `database.db` (`pmr_users`) | `moderation/pvp/players.yml` (PvP toggle + newbie protection) |
 | `UJobs/` | `storage/ujobs.db` (`ujobs_player_jobs`) | `economy/jobs/data/jobs.yml` (level + xp per job) |
 | `LushRewards/` | `data.db` (`lushrewards_users*`) | `general/rewards/users.yml` (playtime, streak, claimed days) |
+| `Essentials/warps/` | `*.yml` (`world-name`, x, y, z, yaw, pitch) | `world/warps/warps.yml` (copied automatically by the `warps` module on first start) |
 
-Not imported on purpose: `SetHomeGUI` (ships configs only, no player data),
-`Protect` (ships schematics only). `GravesX` is a special case: its H2 store
+Not imported on purpose: `SetHomeGUI` (ships configs only, no player data - the
+`Essentials/userdata/*.yml` files were checked too and contain no `homes:`
+section either), `Protect` (ships schematics only). `GravesX` is a special case: its H2 store
 `GravesX/data/graves.data.mv.db` was checked and contains **0 graves** - only 23
 leftover `BLOCK` rows referencing grave ids that no longer exist, all with an
 empty `REPLACE_MATERIAL`/`REPLACE_DATA`, so there is nothing to carry over.
