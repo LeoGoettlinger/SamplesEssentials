@@ -20,6 +20,7 @@ with the reason it was not.
 | Sentry | stays standalone - error reporting, no player data |
 | AxInventoryRestore | stays standalone - H2 snapshot store of 1.7 MB that `inventorysave` does not replace |
 | Genius-Shop / Shop | stays standalone - 690 player purchase records (`player_counts`) |
+| demoralegendaryweapons | stays standalone by owner request - it ships its own items, abilities and attribute modifiers and needs no migration |
 | LibertyBans | stays standalone |
 | **TAB** | stays standalone (scoreboard/tablist needs its own lifecycle) |
 
@@ -136,7 +137,7 @@ missing keys fall back to English.
 
 ## Modules
 
-50 modules, all toggled from `config.yml` and `/samplese toggle`.
+49 modules, all toggled from `config.yml` and `/samplese toggle`.
 
 ### chat
 
@@ -172,7 +173,6 @@ missing keys fall back to English.
 | `elitemobs` | EliteMobs(1).jar | Custom bosses with levels, powers, health bars and scaled loot |
 | `fishing` | EvenMoreFish-2.5.1.jar | Custom fish rarities and scheduled fishing competitions |
 | `graves` | GravesX-2026.4.9.1.jar | Death graves with holograms, protection, teleport and expiry |
-| `legendaryweapons` | demoralegendaryweapons-5.2.jar | Legendary weapons with abilities, cooldowns and attribute modifiers |
 | `leveltools` | LevelTools-2.1.2.jar | Items gain XP/levels from mining, combat and fishing with rewards |
 | `npcs` | FancyNpcs-2.12.1.jar | NPCs with click actions, glowing, interaction cooldowns and distance visibility |
 | `opensit` | OpenSit-1.0.6.jar | Sit on stairs and slabs with an invisible seat entity |

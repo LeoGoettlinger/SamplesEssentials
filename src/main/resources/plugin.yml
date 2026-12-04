@@ -146,9 +146,6 @@ commands:
     description: Open the rank shop
     usage: /rankmenu
     aliases: [rank, ranks, axrankmenu]
-  demorahop:
-    description: Give and list legendary weapons
-    usage: /demorahop <give|list|reload>
   clan:
     description: Clans with ranks, bank, levels, diplomacy and base
     usage: /clan help
@@ -500,12 +497,6 @@ permissions:
     default: true
   samplese.rankmenu.admin:
     description: Reload the rank menu
-    default: op
-  samplese.legendaryweapons:
-    description: Hold legendary weapons
-    default: true
-  samplese.legendaryweapons.admin:
-    description: Give legendary weapons
     default: op
   samplese.clans:
     description: Use /clan

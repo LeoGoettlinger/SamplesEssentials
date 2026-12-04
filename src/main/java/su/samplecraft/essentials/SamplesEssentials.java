@@ -18,7 +18,6 @@ import su.samplecraft.essentials.modules.economy.RankMenuModule;
 import su.samplecraft.essentials.modules.gameplay.EliteMobsModule;
 import su.samplecraft.essentials.modules.gameplay.NpcsModule;
 import su.samplecraft.essentials.modules.gameplay.FishingModule;
-import su.samplecraft.essentials.modules.gameplay.LegendaryWeaponsModule;
 import su.samplecraft.essentials.modules.economy.ClansModule;
 import su.samplecraft.essentials.modules.economy.TradeModule;
 import su.samplecraft.essentials.modules.economy.OrdersModule;
@@ -130,7 +129,6 @@ public final class SamplesEssentials extends JavaPlugin {
         moduleManager.register(new SelectorsModule(this));
         moduleManager.register(new InventorySaveModule(this));
         moduleManager.register(new RankMenuModule(this));
-        moduleManager.register(new LegendaryWeaponsModule(this));
         moduleManager.register(new ClansModule(this));
         moduleManager.register(new TradeModule(this));
         moduleManager.register(new OrdersModule(this));
