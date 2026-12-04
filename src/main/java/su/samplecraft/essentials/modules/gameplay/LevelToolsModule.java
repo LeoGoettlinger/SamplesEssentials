@@ -117,12 +117,16 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
         levelKey = new NamespacedKey(plugin, "leveltools_level");
         xpKey = new NamespacedKey(plugin, "leveltools_xp");
         loadProfiles();
+        loadPlacedBlocks();
         LevelToolsCommand handler = new LevelToolsCommand();
         command("leveltools", handler);
         command("lt", handler);
         onDisableHook(this::unbindCommands);
+        onDisableHook(this::savePlacedBlocks);
         listen(this);
         syncRepeat(40L, 40L, this::refreshActionBars);
+        // a crash must not lose the protection, so the set is flushed periodically
+        asyncRepeat(20L * 60L, 20L * 60L, this::savePlacedBlocks);
     }
 
     /* ------------------------------------------------------------------ */
@@ -583,12 +587,133 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
         grantXp(player, item, profile, "BLOCK_BREAK", event.getBlock().getType().name());
     }
 
-    /** Tracks player-placed blocks in memory (the original persists them to a database). */
+    /**
+     * Player-placed blocks. Persisted to {@code data/placed-blocks.yml} because the
+     * rule only means something across a restart: without it every previously placed
+     * block counts as natural again and could be farmed for XP after a reboot.
+     */
     private final java.util.Set<org.bukkit.Location> placedBlocks = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private boolean placedDirty;
 
     @EventHandler(ignoreCancelled = true)
     public void onPlace(org.bukkit.event.block.BlockPlaceEvent event) {
-        placedBlocks.add(event.getBlock().getLocation());
+        if (placedBlocks.add(event.getBlock().getLocation())) {
+            placedDirty = true;
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* placed-block persistence                                           */
+    /* ------------------------------------------------------------------ */
+
+    private java.io.File placedFile() {
+        return new java.io.File(getModuleFolder(), "data/placed-blocks.yml");
+    }
+
+    private void loadPlacedBlocks() {
+        placedBlocks.clear();
+        placedDirty = false;
+        java.io.File file = placedFile();
+        if (!file.isFile()) {
+            importLegacyPlacedBlocks();
+            return;
+        }
+        org.bukkit.configuration.file.YamlConfiguration yaml =
+                org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file);
+        for (String key : yaml.getKeys(false)) {
+            org.bukkit.Location location = parseKey(key);
+            if (location != null) {
+                placedBlocks.add(location);
+            }
+        }
+        plugin.getLogger().info("Placed blocks loaded: " + placedBlocks.size());
+    }
+
+    /**
+     * Reads the old {@code LevelTools/placed_blocks.db} (SQLite) once, so the
+     * protection survives the migration instead of resetting on day one.
+     */
+    private void importLegacyPlacedBlocks() {
+        java.io.File legacy = new java.io.File(plugin.getDataFolder().getParentFile(),
+                "LevelTools/placed_blocks.db");
+        if (!legacy.isFile()) {
+            return;
+        }
+        int imported = 0;
+        java.sql.Connection connection = null;
+        try {
+            connection = java.sql.DriverManager.getConnection(
+                    "jdbc:sqlite:" + legacy.getAbsolutePath());
+            try (java.sql.Statement statement = connection.createStatement();
+                 java.sql.ResultSet rows = statement.executeQuery(
+                         "SELECT world, x, y, z FROM placed_blocks")) {
+                while (rows.next()) {
+                    org.bukkit.World world = plugin.getServer().getWorld(rows.getString(1));
+                    if (world == null) {
+                        continue;
+                    }
+                    placedBlocks.add(new org.bukkit.Location(world,
+                            rows.getInt(2), rows.getInt(3), rows.getInt(4)));
+                    imported++;
+                }
+            }
+            placedDirty = true;
+            savePlacedBlocks();
+            plugin.getLogger().info("Imported " + imported + " placed blocks from LevelTools");
+        } catch (Throwable t) {
+            plugin.getLogger().info("Could not import LevelTools placed blocks: " + t.getMessage());
+        } finally {
+            if (connection != null) {
+                try {
+                    connection.close();
+                } catch (Exception ignored) {
+                    // nothing left to do
+                }
+            }
+        }
+    }
+
+    private void savePlacedBlocks() {
+        if (!placedDirty && placedFile().isFile()) {
+            return;
+        }
+        org.bukkit.configuration.file.YamlConfiguration yaml =
+                new org.bukkit.configuration.file.YamlConfiguration();
+        for (org.bukkit.Location location : placedBlocks) {
+            yaml.set(key(location), true);
+        }
+        try {
+            java.io.File file = placedFile();
+            if (file.getParentFile() != null && !file.getParentFile().isDirectory()) {
+                file.getParentFile().mkdirs();
+            }
+            yaml.save(file);
+            placedDirty = false;
+        } catch (Exception e) {
+            plugin.getLogger().warning("Could not save placed blocks: " + e.getMessage());
+        }
+    }
+
+    private static String key(org.bukkit.Location location) {
+        return location.getWorld().getName() + "|" + location.getBlockX()
+                + "|" + location.getBlockY() + "|" + location.getBlockZ();
+    }
+
+    private org.bukkit.Location parseKey(String key) {
+        String[] parts = key.split("\\|");
+        if (parts.length != 4) {
+            return null;
+        }
+        org.bukkit.World world = plugin.getServer().getWorld(parts[0]);
+        if (world == null) {
+            return null;
+        }
+        try {
+            return new org.bukkit.Location(world,
+                    Integer.parseInt(parts[1]), Integer.parseInt(parts[2]), Integer.parseInt(parts[3]));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     @EventHandler(ignoreCancelled = true)

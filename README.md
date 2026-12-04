@@ -74,6 +74,7 @@ can be re-run safely.
 | `UJobs/` | `storage/ujobs.db` (`ujobs_player_jobs`) | `economy/jobs/data/jobs.yml` (level + xp per job) |
 | `LushRewards/` | `data.db` (`lushrewards_users*`) | `general/rewards/users.yml` (playtime, streak, claimed days) |
 | `Essentials/warps/` | `*.yml` (`world-name`, x, y, z, yaw, pitch) | `world/warps/warps.yml` (copied automatically by the `warps` module on first start) |
+| `LevelTools/` | `placed_blocks.db` (10.978 rows) | `gameplay/leveltools/data/placed-blocks.yml` (imported by the module on first start) |
 
 Not imported on purpose: `SetHomeGUI` (ships configs only, no player data - the
 `Essentials/userdata/*.yml` files were checked too and contain no `homes:`
