@@ -77,10 +77,23 @@ can be re-run safely.
 
 Not imported on purpose: `SetHomeGUI` (ships configs only, no player data - the
 `Essentials/userdata/*.yml` files were checked too and contain no `homes:`
-section either), `Protect` (ships schematics only). `GravesX` is a special case: its H2 store
-`GravesX/data/graves.data.mv.db` was checked and contains **0 graves** - only 23
-leftover `BLOCK` rows referencing grave ids that no longer exist, all with an
-empty `REPLACE_MATERIAL`/`REPLACE_DATA`, so there is nothing to carry over.
+section either), `Protect` (ships schematics only). `GravesX` is a special case:
+its H2 store `GravesX/data/graves.data.mv.db` was checked and contains **0
+graves** - only 23 leftover `BLOCK` rows referencing grave ids that no longer
+exist, all with an empty `REPLACE_MATERIAL`/`REPLACE_DATA`, so there is nothing
+to carry over.
+
+### Leftover data folders without a jar
+
+These four folders hold data from plugins whose jars are no longer in the server,
+so there is nothing to keep in sync with them:
+
+| Folder | What is in it | Why it is not imported |
+| --- | --- | --- |
+| `Ploter/` | 4 empty spawn plots in `CB1`, no trusted/denied entries | plot model (chunk grid, `/p trust`) is not what `protect` does; nothing worth carrying over |
+| `PowerClans/` | 1 clan (`TexTra`, April 2026) | superseded by `VRXClans` (same clan, newer state: last log August 2026) |
+| `ClanForge/` | schema only, every table has 0 rows | empty database |
+| `UltimateTeams/` | 2 test teams (`TEAM`, `Pros`), no module here | test data only, no port exists |
 
 
 ## Build & download
