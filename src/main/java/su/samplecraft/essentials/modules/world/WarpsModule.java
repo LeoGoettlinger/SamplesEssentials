@@ -57,6 +57,10 @@ public final class WarpsModule extends EssentialsModule {
         ensureDefaultFile("config.yml");
         reloadConfig();
         importLegacyWarps();
+        // always leave a usable file behind, even without any legacy import
+        if (!warpFile().isFile()) {
+            saveWarps(new YamlConfiguration());
+        }
         command("warp", new WarpCommand());
         command("warps", new WarpCommand());
         command("setwarp", new SetWarpCommand());
