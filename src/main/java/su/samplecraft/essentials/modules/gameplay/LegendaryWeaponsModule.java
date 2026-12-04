@@ -135,9 +135,61 @@ public final class LegendaryWeaponsModule extends EssentialsModule implements Li
         weaponKey = new NamespacedKey(plugin, "legendary_weapon");
         ensureDefaultFile("config.yml");
         reloadConfig();
+        loadMidas();
         command("demorahop", new HopCommand());
         onDisableHook(this::unbindCommands);
+        onDisableHook(this::saveMidas);
         listen(this);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* midas growth persistence                                           */
+    /* ------------------------------------------------------------------ */
+
+    private java.io.File midasFile() {
+        return new java.io.File(getModuleFolder(), "data/midas.yml");
+    }
+
+    /**
+     * The Midas sword grows by a flat amount per kill, so the accumulated bonus is
+     * real player progress - it must survive a restart like any other stat.
+     */
+    private void loadMidas() {
+        midasBonus.clear();
+        java.io.File file = midasFile();
+        if (!file.isFile()) {
+            return;
+        }
+        org.bukkit.configuration.file.YamlConfiguration yaml =
+                org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file);
+        for (String key : yaml.getKeys(false)) {
+            try {
+                midasBonus.put(java.util.UUID.fromString(key), yaml.getDouble(key));
+            } catch (IllegalArgumentException ignored) {
+                // stale or hand-edited key
+            }
+        }
+        if (!midasBonus.isEmpty()) {
+            plugin.getLogger().info("Midas bonuses loaded: " + midasBonus.size());
+        }
+    }
+
+    private void saveMidas() {
+        if (midasBonus.isEmpty()) {
+            return;
+        }
+        org.bukkit.configuration.file.YamlConfiguration yaml =
+                new org.bukkit.configuration.file.YamlConfiguration();
+        midasBonus.forEach((uuid, bonus) -> yaml.set(uuid.toString(), bonus));
+        try {
+            java.io.File file = midasFile();
+            if (file.getParentFile() != null && !file.getParentFile().isDirectory()) {
+                file.getParentFile().mkdirs();
+            }
+            yaml.save(file);
+        } catch (Exception e) {
+            plugin.getLogger().warning("Could not save Midas bonuses: " + e.getMessage());
+        }
     }
 
     /* ------------------------------------------------------------------ */
@@ -439,6 +491,7 @@ public final class LegendaryWeaponsModule extends EssentialsModule implements Li
                     cfgDouble("weapons.midas_sword.damage-per-kill", 2), Double::sum));
             // store the clamped value so the bonus stops growing at the cap
             midasBonus.put(killer.getUniqueId(), bonus);
+            saveMidas();
             reply(killer, "midas-upgrade", "damage",
                     String.format(Locale.ROOT, "%.0f", cfgDouble("weapons.midas_sword.initial-damage", 7) + bonus));
         }
