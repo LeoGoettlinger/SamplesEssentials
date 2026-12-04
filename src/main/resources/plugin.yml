@@ -378,6 +378,19 @@ permissions:
       samplese.amethysttools: true
       samplese.spawnelytra: true
       samplese.smartspawner: true
+      samplese.tags.tag.owner: true
+      samplese.tags.tag.admin: true
+      samplese.tags.tag.dev: true
+      samplese.tags.tag.mod: true
+      samplese.tags.tag.builder: true
+      samplese.tags.tag.helper: true
+      samplese.tags.tag.youtube: true
+      samplese.tags.tag.twitch: true
+      samplese.tags.tag.team: true
+      samplese.tags.tag.player: true
+      samplese.tags.tag.fancytags_logo: true
+      samplese.tags.tag.simple: true
+      samplese.tags.tag.stylish: true
       samplese.warps: true
       samplese.warps.set: true
       samplese.warps.others: true
@@ -693,6 +706,45 @@ permissions:
   samplese.tags:
     description: Use /tags
     default: true
+  samplese.tags.tag.owner:
+    description: Show the owner chat tag
+    default: false
+  samplese.tags.tag.admin:
+    description: Show the admin chat tag
+    default: false
+  samplese.tags.tag.dev:
+    description: Show the dev chat tag
+    default: false
+  samplese.tags.tag.mod:
+    description: Show the mod chat tag
+    default: false
+  samplese.tags.tag.builder:
+    description: Show the builder chat tag
+    default: false
+  samplese.tags.tag.helper:
+    description: Show the helper chat tag
+    default: false
+  samplese.tags.tag.youtube:
+    description: Show the youtube chat tag
+    default: false
+  samplese.tags.tag.twitch:
+    description: Show the twitch chat tag
+    default: false
+  samplese.tags.tag.team:
+    description: Show the team chat tag
+    default: false
+  samplese.tags.tag.player:
+    description: Show the player chat tag
+    default: false
+  samplese.tags.tag.fancytags_logo:
+    description: Show the fancytags_logo chat tag
+    default: false
+  samplese.tags.tag.simple:
+    description: Show the simple chat tag
+    default: false
+  samplese.tags.tag.stylish:
+    description: Show the stylish chat tag
+    default: false
   samplese.tags.admin:
     description: Reload tags
     default: op
