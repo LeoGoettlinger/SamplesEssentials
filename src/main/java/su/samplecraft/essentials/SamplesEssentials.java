@@ -48,6 +48,7 @@ import su.samplecraft.essentials.modules.rtp.PremiumRtpModule;
 import su.samplecraft.essentials.modules.rtp.SimpleRtpModule;
 import su.samplecraft.essentials.modules.world.AdvancedHuntModule;
 import su.samplecraft.essentials.modules.world.ProtectModule;
+import su.samplecraft.essentials.modules.world.WarpsModule;
 import su.samplecraft.essentials.modules.world.BuildPasteModule;
 import su.samplecraft.essentials.modules.world.LagFixerModule;
 import su.samplecraft.essentials.modules.world.ChunkyModule;
@@ -165,6 +166,7 @@ public final class SamplesEssentials extends JavaPlugin {
         moduleManager.register(new ChunkManagerModule(this));
         moduleManager.register(new AdvancedHuntModule(this));
         moduleManager.register(new ProtectModule(this));
+        moduleManager.register(new WarpsModule(this));
         moduleManager.register(new BuildPasteModule(this));
         moduleManager.register(new LagFixerModule(this));
         moduleManager.register(new ChunkyModule(this));

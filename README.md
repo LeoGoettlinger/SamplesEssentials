@@ -33,6 +33,7 @@ separate jar.
 | EliteMobs | `elitemobs` | instanced dungeons, procedural item generation, quests, NPC guilds |
 | FancyNpcs | `npcs` | packet-based player NPC rendering (needs packetevents); NPCs use real entities |
 | EvenMoreFish | `fishing` | item/requirement/reward addons and the journal GUI |
+| EssentialsX | `warps` | everything except warps stays in the jar: kits, jails, worth lists, item databases, per-user data, motd/rules |
 
 ### Covered by an equivalent module
 
@@ -119,7 +120,7 @@ missing keys fall back to English.
 
 ## Modules
 
-49 modules, all toggled from `config.yml` and `/samplese toggle`.
+50 modules, all toggled from `config.yml` and `/samplese toggle`.
 
 ### chat
 
@@ -208,6 +209,7 @@ missing keys fall back to English.
 | `lagfixer` | LagFixer-1.7.1.jar | Entity/redstone limits, instant leaf decay, trash disposal and ability cooldowns |
 | `protect` | protect-3.4.1-all.jar | Cuboid land claims with owners, members and per-area flags |
 | `smartspawner` | SmartSpawner-1.8.3.jar | Spawner editing with eggs and accelerated spawn timing |
+| `warps` | EssentialsX-2.21.1.jar | Named teleport targets with /spawn, /warp, /setwarp and /delwarp |
 | `xaero` | XaeroForceDisabler-1.5.jar | Forces fair-mode / disables the Xaero minimap per world |
 
 

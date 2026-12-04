@@ -1,0 +1,7 @@
+# Warp module, ported from the warp half of EssentialsX.
+# The old Essentials/warps/*.yml files are imported automatically on the first
+# start (only when warps.yml does not exist yet).
+
+# Seconds the player has to stand still before the teleport lands.
+# 0 teleports instantly. Warmup never applies when teleporting someone else.
+warmup-seconds: 0

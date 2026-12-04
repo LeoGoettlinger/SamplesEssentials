@@ -294,6 +294,26 @@ commands:
     description: Delete a home
     usage: /delhome <name>
     permission: samplese.homes
+  warp:
+    description: Teleport to a warp
+    usage: /warp [name] [player]
+    permission: samplese.warps
+  warps:
+    description: List all warps
+    usage: /warps
+    permission: samplese.warps
+  setwarp:
+    description: Create or move a warp to your position
+    usage: /setwarp <name>
+    permission: samplese.warps.set
+  delwarp:
+    description: Delete a warp
+    usage: /delwarp <name>
+    permission: samplese.warps.set
+  spawn:
+    description: Teleport to the spawn warp
+    usage: /spawn [player]
+    permission: samplese.warps
   homeadmin:
     description: Administer homes
     usage: /homeadmin <view|delete|import|reload>
@@ -361,6 +381,9 @@ permissions:
       samplese.amethysttools: true
       samplese.spawnelytra: true
       samplese.smartspawner: true
+      samplese.warps: true
+      samplese.warps.set: true
+      samplese.warps.others: true
   samplese.admin:
     description: Full admin access to SamplesEssentials
     default: op
@@ -660,6 +683,15 @@ permissions:
     default: op
   samplese.homes.admin:
     description: Administer homes
+    default: op
+  samplese.warps:
+    description: Use /warp and /spawn
+    default: true
+  samplese.warps.set:
+    description: Create and delete warps
+    default: op
+  samplese.warps.others:
+    description: Teleport other players to warps
     default: op
   samplese.orders:
     description: Use the order market
