@@ -36,6 +36,15 @@ jobs:
           ./gradlew --no-daemon --console=plain build 2>&1 | tee build-log.txt
           exit ${PIPESTATUS[0]}
 
+      - name: Upload jar (artifact)
+        # only when the build produced a jar; a failed compile is reported below
+        if: steps.gradle.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SamplesEssentials-jar
+          path: build/libs/SamplesEssentials-*.jar
+          if-no-files-found: error
+
       - name: Publish jar + build log to docs/ (download directly from the repo)
         if: always() && github.event_name == 'push'
         run: |
@@ -55,13 +64,6 @@ jobs:
           git commit -m "chore: publish jar + build log [skip ci]"
           git pull --rebase
           git push origin "HEAD:${GITHUB_REF_NAME}"
-
-      - name: Upload jar (artifact)
-        uses: actions/upload-artifact@v4
-        with:
-          name: SamplesEssentials-jar
-          path: build/libs/SamplesEssentials-*.jar
-          if-no-files-found: error
 
       - name: Fail when the build failed
         if: steps.gradle.outcome == 'failure'
