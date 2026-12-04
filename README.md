@@ -87,10 +87,11 @@ to carry over.
 
 ### Leftover data folders without a jar
 
-`OLD/plugins/` holds **107 data folders but only 64 jars**. The other 43 belong to
-plugins that were removed from the server before the shutdown; the data survived
-them. Every one of those folders was opened and inspected - the table below is the
-complete audit, so nothing is silently dropped.
+`OLD/plugins/` holds **107 data folders and 64 jars**, and the two do not line up:
+plugins were added and removed over the server's life, so some folders outlive
+their jar and some jars lost their folder. Every folder that has no jar behind it
+was opened and inspected - the table below is the complete audit, so nothing is
+silently dropped.
 
 **Nothing in these folders is needed for the switch.** Where a folder did hold real
 data, it is listed with the reason it does not carry over.
