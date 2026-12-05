@@ -14,6 +14,12 @@ public final class ModuleStorage {
 
     private final SamplesEssentials plugin;
     private final File file;
+    private final java.util.concurrent.locks.ReentrantLock writeLock =
+            new java.util.concurrent.locks.ReentrantLock();
+    /** Bumped for every snapshot; a late task must not overwrite a newer one. */
+    private final java.util.concurrent.atomic.AtomicLong snapshotSeq =
+            new java.util.concurrent.atomic.AtomicLong();
+    private long lastWrittenSeq;
     private YamlConfiguration cfg;
 
     public ModuleStorage(SamplesEssentials plugin, File folder, String fileName) {
@@ -31,7 +37,7 @@ public final class ModuleStorage {
     }
 
     public void save() {
-        write(serialise());
+        write(snapshotSeq.incrementAndGet(), serialise());
     }
 
     /**
@@ -42,16 +48,24 @@ public final class ModuleStorage {
      * may be async.
      */
     public void saveLater() {
+        long seq = snapshotSeq.incrementAndGet();
         String snapshot = serialise();
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> write(snapshot));
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> write(seq, snapshot));
     }
 
     private String serialise() {
         return cfg.saveToString();
     }
 
-    private void write(String contents) {
+    private void write(long seq, String contents) {
+        // Async saves can reach the disk out of order. The lock serialises the
+        // writes; the sequence check drops a stale snapshot that lost the race.
+        writeLock.lock();
         try {
+            if (seq <= lastWrittenSeq) {
+                return;
+            }
+            lastWrittenSeq = seq;
             File parent = file.getParentFile();
             if (parent != null && !parent.isDirectory()) {
                 parent.mkdirs();
@@ -62,6 +76,8 @@ public final class ModuleStorage {
             }
         } catch (IOException e) {
             plugin.getLogger().warning("Could not save " + file.getName() + ": " + e.getMessage());
+        } finally {
+            writeLock.unlock();
         }
     }
 
