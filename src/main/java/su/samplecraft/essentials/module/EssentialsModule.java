@@ -35,6 +35,7 @@ public abstract class EssentialsModule {
     protected final SamplesEssentials plugin;
 
     private final List<Runnable> disableHooks = new ArrayList<>();
+    private final List<Listener> listeners = new ArrayList<>();
     private final List<BukkitTask> tasks = new ArrayList<>();
     private final List<PluginCommand> executors = new ArrayList<>();
     private YamlConfiguration config;
@@ -134,6 +135,15 @@ public abstract class EssentialsModule {
             }
         }
         tasks.clear();
+        // A disabled module must stop reacting to events too, not just stop its tasks.
+        for (Listener listener : listeners) {
+            try {
+                org.bukkit.event.HandlerList.unregisterAll(listener);
+            } catch (Exception ignored) {
+                // plugin already disabled
+            }
+        }
+        listeners.clear();
         for (Runnable hook : disableHooks) {
             try {
                 hook.run();
@@ -249,6 +259,7 @@ public abstract class EssentialsModule {
 
     protected void listen(Listener listener) {
         plugin.getServer().getPluginManager().registerEvents(listener, plugin);
+        listeners.add(listener);
     }
 
     /** Registers a command declared in plugin.yml and binds it to the handler. */
