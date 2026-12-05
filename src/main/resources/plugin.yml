@@ -264,6 +264,10 @@ commands:
     description: Open a player ender chest
     usage: /openender [player]
     permission: samplese.openinv
+  searchcontainer:
+    description: Find containers holding a material nearby
+    usage: /searchcontainer <material> [radius]
+    permission: samplese.openinv
   leveltools:
     description: Manage LevelTools
     usage: /leveltools <reload|resetall|resethand|info>

@@ -391,6 +391,55 @@ public final class TradeModule extends EssentialsModule implements Listener {
         tradesByPlayer.remove(trade.second);
     }
 
+    /**
+     * True when the player's inventory can take everything the other side offers.
+     * Used by {@code prevent-adding-items-when-inventory-full} so a trade cannot be
+     * built that the partner is unable to receive.
+     */
+    private boolean hasRoomForOtherSide(Player player, Trade trade, boolean firstSide) {
+        java.util.Collection<ItemStack> incoming = firstSide ? trade.secondItems.values()
+                : trade.firstItems.values();
+        if (incoming.isEmpty()) {
+            return true;
+        }
+        // Count free capacity instead of building a fake inventory: an item only fits
+        // when a matching stack has room or an empty slot exists.
+        org.bukkit.inventory.ItemStack[] storage = player.getInventory().getStorageContents();
+        List<ItemStack> slots = new ArrayList<>();
+        for (ItemStack item : storage) {
+            slots.add(item == null ? null : item.clone());
+        }
+        for (ItemStack offer : incoming) {
+            ItemStack copy = offer.clone();
+            int remaining = copy.getAmount();
+            int maxStack = Math.max(1, copy.getMaxStackSize());
+            for (int i = 0; i < slots.size() && remaining > 0; i++) {
+                ItemStack slot = slots.get(i);
+                if (slot != null && slot.isSimilar(copy)) {
+                    int space = maxStack - slot.getAmount();
+                    if (space > 0) {
+                        int moved = Math.min(space, remaining);
+                        slot.setAmount(slot.getAmount() + moved);
+                        remaining -= moved;
+                    }
+                }
+            }
+            for (int i = 0; i < slots.size() && remaining > 0; i++) {
+                if (slots.get(i) == null) {
+                    ItemStack placed = copy.clone();
+                    int moved = Math.min(maxStack, remaining);
+                    placed.setAmount(moved);
+                    slots.set(i, placed);
+                    remaining -= moved;
+                }
+            }
+            if (remaining > 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private void giveBack(Player player, Iterable<ItemStack> items) {
         for (ItemStack item : items) {
             for (ItemStack leftover : player.getInventory().addItem(item.clone()).values()) {
@@ -585,6 +634,11 @@ public final class TradeModule extends EssentialsModule implements Listener {
                 if (cursor != null && !cursor.getType().isAir()) {
                     if (blacklisted(cursor, player)) {
                         reply(player, "blacklisted");
+                        return;
+                    }
+                    if (cfgBool("prevent-adding-items-when-inventory-full", false)
+                            && !hasRoomForOtherSide(player, trade, firstSide)) {
+                        reply(player, "inventory-full");
                         return;
                     }
                     mine.put(storageKey, cursor.clone());

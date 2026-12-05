@@ -241,7 +241,9 @@ public final class EliteMobsModule extends EssentialsModule implements Listener 
         entity.customName(Text.parse(normalizeFormatting(boss.name
                 .replace("$bossLevel", levelTag(level))
                 .replace("$reinforcementLevel", levelTag(level)))));
-        entity.setCustomNameVisible(true);
+        // alwaysShowEliteMobNameTags=false hides the plate until the player looks at it
+        // (vanilla behaviour), true keeps it floating above the mob permanently.
+        entity.setCustomNameVisible(cfgBool("alwaysShowEliteMobNameTags", false));
         entity.setSilent(boss.silent);
         if (!boss.ai) {
             entity.setAI(false);

@@ -1,4 +1,6 @@
 # Merged from SetHome_GUI-3.0.5.jar (config.yml)
+# Kept from the original Homes plugin, which gated /sethome on this node.
+# This port uses the samplese.homes permission tree instead; the key has no effect.
 default-permission: sethome.use
 name-regex: '^[A-Za-z0-9\s]{1,32}$'
 default-max-homes: 3

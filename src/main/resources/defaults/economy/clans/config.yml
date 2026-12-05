@@ -24,6 +24,7 @@
 # file is read by ClansModule.
 # ============================================================== #
 
+# Kept from VRX-Clans; text now lives in lang/en/economy/clans.yml.
 language: "en_US"
 max-members: 15
 name-length-min: 3

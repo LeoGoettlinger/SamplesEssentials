@@ -129,6 +129,19 @@ public final class EzRtpModule extends EssentialsModule implements Listener {
     }
 
     /* ------------------------------------------------------------------ */
+    /**
+     * Renders a lang string. {@code messages.force-legacy-colors} in the original
+     * decided whether '&' codes are always legacy; Text.parse would otherwise
+     * auto-detect MiniMessage first.
+     */
+    private net.kyori.adventure.text.Component rtMsg(String key, String... kv) {
+        String raw = msg(key, kv);
+        if (cfgBool("messages.force-legacy-colors", false)) {
+            return su.samplecraft.essentials.util.Text.LEGACY.deserialize(raw);
+        }
+        return su.samplecraft.essentials.util.Text.parse(raw);
+    }
+
     /* limits (config/teleport/RtpLimitSettings + EzRtpConfiguration)      */
     /* ------------------------------------------------------------------ */
 
@@ -358,11 +371,11 @@ public final class EzRtpModule extends EssentialsModule implements Listener {
                         reloadConfig();
                         loadLimits();
                         loadCenters();
-                        player.sendMessage(msgComponent("reloaded"));
+                        player.sendMessage(rtMsg("reloaded"));
                         return true;
                     }
                     case "stats" -> {
-                        player.sendMessage(msgComponent("stats",
+                        player.sendMessage(rtMsg("stats",
                                 "daily", String.valueOf(used(daily, player.getUniqueId(), player.getWorld().getName())),
                                 "weekly", String.valueOf(used(weekly, player.getUniqueId(), player.getWorld().getName())),
                                 "daily-limit", String.valueOf(limitFor(player, player.getWorld().getName()).dailyLimit()),
@@ -730,6 +743,12 @@ public final class EzRtpModule extends EssentialsModule implements Listener {
     }
 
     private Location findPassableLocation(World world, int x, int z, int startY, int minY) {
+        if (!cfgBool("safety.recovery.enabled", true)) {
+            // Recovery off: only accept the exact surface, never scan downwards.
+            Block surface = world.getBlockAt(x, startY, z);
+            return isPassable(surface) && isPassable(surface.getRelative(BlockFace.UP))
+                    ? surface.getLocation().add(0.5, 1, 0.5) : null;
+        }
         int scanDepth = world.getEnvironment() == World.Environment.NETHER
                 ? cfgInt("safety.recovery.max-surface-scan-depth-nether", 128)
                 : cfgInt("safety.recovery.max-surface-scan-depth", 20);

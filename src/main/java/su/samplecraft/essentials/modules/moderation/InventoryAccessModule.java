@@ -74,6 +74,7 @@ public final class InventoryAccessModule extends EssentialsModule implements Lis
         directory = new PlayerDirectory(plugin);
         command("openinv", new InventoryCommand(true));
         command("openender", new InventoryCommand(false));
+        command("searchcontainer", new SearchContainerCommand());
         onDisableHook(() -> {
             unbindCommands();
             // flush first: closing the inventory fires InventoryCloseEvent, but a
@@ -137,8 +138,11 @@ public final class InventoryAccessModule extends EssentialsModule implements Lis
             contents = loadOfflineContents(target.getUniqueId(), ender);
         }
         int size = ender ? 27 : Math.max(54, contents.length);
-        String title = cfgString(ender ? "settings.ender-title" : "settings.inventory-title",
-                        ender ? "&8Ender chest: %player%" : "&8Inventory: %player%")
+        // The default config keeps these at the top level; older copies nested them
+        // under settings., so read the nested path first and fall back upwards.
+        String titleKey = ender ? "ender-title" : "inventory-title";
+        String title = cfgString("settings." + titleKey,
+                cfgString(titleKey, ender ? "&8Ender chest: %player%" : "&8Inventory: %player%"))
                 .replace("%player%", target.getName() == null ? "?" : target.getName());
         Inventory inventory = Bukkit.createInventory(null, size, Text.parse(title));
         for (int i = 0; i < Math.min(size, contents.length); i++) {
@@ -267,6 +271,109 @@ public final class InventoryAccessModule extends EssentialsModule implements Lis
                 return names.stream().filter(name -> name.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();
             }
             return List.of();
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* /searchcontainer                                                   */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Finds containers holding a given material in the loaded chunks around the
+     * sender. The radius argument is clamped by
+     * {@code settings.command.searchcontainer.max-radius} exactly like OpenInv.
+     */
+    private final class SearchContainerCommand implements CommandExecutor, TabCompleter {
+        @Override
+        public boolean onCommand(@NotNull org.bukkit.command.CommandSender sender,
+                                 @NotNull org.bukkit.command.Command command,
+                                 @NotNull String label, String @NotNull [] args) {
+            if (!(sender instanceof Player player)) {
+                reply(sender, "players-only");
+                return true;
+            }
+            if (args.length < 1) {
+                reply(player, "search-usage");
+                return true;
+            }
+            org.bukkit.Material material = org.bukkit.Material.matchMaterial(args[0]);
+            if (material == null) {
+                reply(player, "search-invalid-material", "material", args[0]);
+                return true;
+            }
+            int radius = 5;
+            if (args.length > 1) {
+                try {
+                    radius = Integer.parseInt(args[1]);
+                } catch (NumberFormatException e) {
+                    reply(player, "search-usage");
+                    return true;
+                }
+            }
+            int max = Math.max(0, cfgInt("settings.command.searchcontainer.max-radius", 10));
+            radius = Math.max(0, Math.min(radius, max));
+            List<String> hits = new ArrayList<>();
+            org.bukkit.World world = player.getWorld();
+            org.bukkit.Chunk origin = player.getLocation().getChunk();
+            for (int dX = -radius; dX <= radius; dX++) {
+                for (int dZ = -radius; dZ <= radius; dZ++) {
+                    int cx = origin.getX() + dX;
+                    int cz = origin.getZ() + dZ;
+                    if (!world.isChunkLoaded(cx, cz)) {
+                        continue;
+                    }
+                    for (org.bukkit.block.BlockState state : world.getChunkAt(cx, cz).getTileEntities()) {
+                        if (!(state instanceof org.bukkit.inventory.InventoryHolder holder)) {
+                            continue;
+                        }
+                        if (!contains(holder.getInventory(), material)) {
+                            continue;
+                        }
+                        String where = state.getBlock().getLocation().toVector().toBlockVector().toString();
+                        String name = holder instanceof org.bukkit.Nameable nameable
+                                ? nameable.getCustomName() : null;
+                        hits.add(name == null || name.isBlank()
+                                ? state.getType() + " @ " + where
+                                : name.strip() + " (" + state.getType() + ") @ " + where);
+                    }
+                }
+            }
+            if (hits.isEmpty()) {
+                reply(player, "search-none", "material", material.name());
+                return true;
+            }
+            reply(player, "search-header", "count", String.valueOf(hits.size()),
+                    "material", material.name());
+            for (String hit : hits) {
+                player.sendMessage(Text.parse("&8- &7" + hit));
+            }
+            return true;
+        }
+
+        private boolean contains(org.bukkit.inventory.Inventory inventory, org.bukkit.Material material) {
+            for (ItemStack item : inventory.getContents()) {
+                if (item != null && item.getType() == material) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        @Override
+        public List<String> onTabComplete(@NotNull org.bukkit.command.CommandSender sender,
+                                          @NotNull org.bukkit.command.Command command,
+                                          @NotNull String alias, String @NotNull [] args) {
+            if (args.length != 1) {
+                return List.of();
+            }
+            String prefix = args[0].toUpperCase(Locale.ROOT);
+            List<String> out = new ArrayList<>();
+            for (org.bukkit.Material material : org.bukkit.Material.values()) {
+                if (material.isItem() && material.name().startsWith(prefix)) {
+                    out.add(material.name());
+                }
+            }
+            return out;
         }
     }
 }

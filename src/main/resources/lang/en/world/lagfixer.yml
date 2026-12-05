@@ -10,3 +10,4 @@ redstone-alert: "{prefix}&c%kind% limit exceeded in chunk &f%chunk% &c(&f%count%
 trash-title: "{prefix}&8Trash"
 trash-disabled: "{prefix}&7Trash is not available here."
 ability-cooldown: "{prefix}&7%ability% is on cooldown for &f%seconds%s&7."
+status-total: "{prefix}<gray>Total: <white>{entities}</white> entities, <white>{chunks}</white> chunks, <white>{players}</white> players"

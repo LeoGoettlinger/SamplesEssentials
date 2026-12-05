@@ -1,5 +1,5 @@
 # Chunky pre-generation settings (merged from Chunky-Bukkit)
-language: en
+# language: dropped - text lives in lang/en/world/chunky.yml
 # Resume saved tasks after a restart
 continue-on-restart: false
 # Do not print progress to the console

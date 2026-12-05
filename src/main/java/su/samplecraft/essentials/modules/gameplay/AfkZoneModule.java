@@ -586,7 +586,9 @@ public final class AfkZoneModule extends EssentialsModule implements Listener {
     }
 
     private ItemStack wand() {
-        ItemStack item = new ItemStack(Material.GOLDEN_AXE);
+        Material wandMaterial = Material.matchMaterial(
+                cfgString("selection-wand.material", "GOLDEN_AXE").toUpperCase(java.util.Locale.ROOT));
+        ItemStack item = new ItemStack(wandMaterial == null ? Material.GOLDEN_AXE : wandMaterial);
         ItemMeta meta = item.getItemMeta();
         meta.displayName(Text.parse(msg("selection-wand.name")));
         List<Component> lore = new ArrayList<>();

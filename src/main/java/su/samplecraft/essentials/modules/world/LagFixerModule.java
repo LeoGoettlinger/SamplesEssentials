@@ -74,6 +74,12 @@ public final class LagFixerModule extends EssentialsModule implements Listener {
     private final Map<UUID, Long> elytraCooldown = new HashMap<>();
     private final Map<UUID, Long> riptideCooldown = new HashMap<>();
     private long lastTrashCleanup = System.currentTimeMillis();
+    /** One monitored world's counters. */
+    private record WorldStats(String name, int entities, int chunks, int players) {
+    }
+
+    /** Latest world snapshot, refreshed on the configured monitor interval. */
+    private volatile java.util.List<WorldStats> worldSnapshot = java.util.List.of();
 
     public LagFixerModule(SamplesEssentials plugin) {
         super("world", "lagfixer", "LagFixer-1.7.1.jar",
@@ -97,6 +103,21 @@ public final class LagFixerModule extends EssentialsModule implements Listener {
         onDisableHook(this::clearTrash);
         listen(this);
         syncRepeat(20L, 20L, this::tick);
+        // main.monitor.worlds.interval drives the snapshot /lagfixer status shows.
+        int monitorSeconds = Math.max(5, cfgInt("main.monitor.worlds.interval", 30));
+        if (cfgBool("main.monitor.worlds.enabled", true)) {
+            syncRepeat(monitorSeconds * 20L, monitorSeconds * 20L, this::collectWorldSnapshot);
+        }
+    }
+
+    /** Rebuilds the per-world entity/chunk snapshot shown by /lagfixer status. */
+    private void collectWorldSnapshot() {
+        java.util.List<WorldStats> stats = new java.util.ArrayList<>();
+        for (World world : plugin.getServer().getWorlds()) {
+            stats.add(new WorldStats(world.getName(), world.getEntities().size(),
+                    world.getLoadedChunks().length, world.getPlayers().size()));
+        }
+        worldSnapshot = java.util.List.copyOf(stats);
     }
 
     /* ------------------------------------------------------------------ */
@@ -620,14 +641,35 @@ public final class LagFixerModule extends EssentialsModule implements Listener {
 
         private void status(CommandSender sender) {
             reply(sender, "status-header");
-            for (World world : plugin.getServer().getWorlds()) {
-                int entities = world.getEntities().size();
-                int chunks = world.getLoadedChunks().length;
-                sender.sendMessage(Text.parse(msg("status-line",
-                        "world", world.getName(),
+            boolean perWorld = cfgBool("main.monitor.worlds.enabled", true);
+            // monitor.worlds.enabled=false collapses the listing to one total line,
+            // which is all an admin needs when only the module state matters.
+            if (!perWorld) {
+                int entities = 0;
+                int chunks = 0;
+                int players = 0;
+                for (World world : plugin.getServer().getWorlds()) {
+                    entities += world.getEntities().size();
+                    chunks += world.getLoadedChunks().length;
+                    players += world.getPlayers().size();
+                }
+                sender.sendMessage(Text.parse(msg("status-total",
                         "entities", String.valueOf(entities),
                         "chunks", String.valueOf(chunks),
-                        "players", String.valueOf(world.getPlayers().size()))));
+                        "players", String.valueOf(players))));
+            }
+            if (perWorld) {
+                // Collect once if the monitor task has not run yet (e.g. reload).
+                if (worldSnapshot.isEmpty()) {
+                    collectWorldSnapshot();
+                }
+                for (WorldStats stats : worldSnapshot) {
+                    sender.sendMessage(Text.parse(msg("status-line",
+                            "world", stats.name(),
+                            "entities", String.valueOf(stats.entities()),
+                            "chunks", String.valueOf(stats.chunks()),
+                            "players", String.valueOf(stats.players()))));
+                }
             }
             reply(sender, "status-modules",
                     "entity", String.valueOf(enabled("EntityLimiter")),

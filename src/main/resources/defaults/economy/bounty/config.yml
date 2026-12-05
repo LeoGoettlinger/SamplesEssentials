@@ -1,5 +1,7 @@
 # Merged from AsBounty-1.0.0.jar (structure of the old config)
 economy:
+  # Kept from AsBounty for config compatibility. Vault is the only supported
+  # backend (the original hardcodes it too); changing this has no effect.
   provider: VAULT
   currency-format: '#,##0.##'
   abbreviations:

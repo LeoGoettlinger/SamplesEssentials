@@ -1,7 +1,6 @@
 # Merged from DonutOrders-1.9.2.jar (config.yml)
-update-check:
-  enabled: false
-  notify-ops-on-join: false
+# update-check was dropped: this is a merged module, there is no upstream to
+# check against and no self-update path.
 
 orders:
   # Default maximum simultaneous active orders (no rank/permission override)

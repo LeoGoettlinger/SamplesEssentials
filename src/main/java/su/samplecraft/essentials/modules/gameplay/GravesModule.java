@@ -378,9 +378,17 @@ public final class GravesModule extends EssentialsModule implements Listener {
             player.sendMessage(msgComponent("grave-missing"));
             return;
         }
-        boolean owner = record.owner().equals(player.getUniqueId());
-        boolean otherAllowed = cfgBool("grave.protection.open.other", false);
-        if (!owner && !otherAllowed && !player.hasPermission("samplese.graves.other")) {
+        // grave.protection.open.<who>: owner, killer (the player who killed them)
+        // and other (everyone else). A negative switch must win over the permission
+        // so a server can lock graves down even for staff.
+        boolean isOwner = record.owner().equals(player.getUniqueId());
+        boolean isKiller = record.killer() != null && record.killer().equals(player.getUniqueId());
+        boolean mayOpen = isOwner
+                ? cfgBool("grave.protection.open.owner", true)
+                : isKiller
+                        ? cfgBool("grave.protection.open.killer", true)
+                        : cfgBool("grave.protection.open.other", false);
+        if (!mayOpen && !player.hasPermission("samplese.graves.other")) {
             player.sendMessage(msgComponent("not-your-grave"));
             return;
         }
@@ -548,10 +556,16 @@ public final class GravesModule extends EssentialsModule implements Listener {
         event.setDropItems(false);
         List<ItemStack> items = inventories.remove(record.id());
         removeGrave(record, false);
+        // drop.auto-loot: the breaker receives everything straight away, without
+        // having to open the grave inventory first. Without it the loot still goes
+        // to the breaker here, so the switch only controls the feedback message.
+        boolean autoLoot = cfgBool("grave.auto-loot.enabled", true);
         if (items != null) {
             giveItems(event.getPlayer(), items);
+            if (autoLoot) {
+                event.getPlayer().sendMessage(msgComponent("grave-looted"));
+            }
         }
-        event.getPlayer().sendMessage(msgComponent("grave-looted"));
     }
 
     @EventHandler

@@ -143,19 +143,29 @@ public final class BountyModule extends EssentialsModule implements Listener {
     /* amount parsing with k/m/b/t (original parseAmountWithAbbreviation)   */
     /* ------------------------------------------------------------------ */
 
+    /** Suffix table: entry index i stands for 1000^(i+1), e.g. K, M, B, T. */
+    private List<String> abbreviationFormats() {
+        if (!cfgBool("economy.abbreviations.enabled", true)) {
+            return List.of();
+        }
+        List<String> formats = cfgStringList("economy.abbreviations.formats");
+        return formats.isEmpty() ? List.of("K", "M", "B", "T") : formats;
+    }
+
     private double parseAmount(String input) {
         String upper = input.toUpperCase(Locale.ROOT);
         double multiplier = 1.0;
         String numberPart = input;
-        for (String format : List.of("K", "M", "B", "T")) {
-            if (upper.endsWith(format)) {
-                multiplier = switch (format) {
-                    case "K" -> 1_000.0;
-                    case "M" -> 1_000_000.0;
-                    case "B" -> 1_000_000_000.0;
-                    default -> 1_000_000_000_000.0;
-                };
-                numberPart = input.substring(0, input.length() - 1);
+        // Longest suffix wins so a custom "MIO" is not shadowed by "M".
+        List<String> formats = abbreviationFormats();
+        for (String format : formats.stream()
+                .sorted(java.util.Comparator.comparingInt(String::length).reversed())
+                .toList()) {
+            String suffix = format.toUpperCase(Locale.ROOT);
+            if (!suffix.isEmpty() && upper.endsWith(suffix)) {
+                int index = formats.indexOf(format);
+                multiplier = Math.pow(1000, index + 1);
+                numberPart = input.substring(0, input.length() - suffix.length());
                 break;
             }
         }

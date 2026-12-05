@@ -57,10 +57,14 @@ public final class RewardsModule extends EssentialsModule implements Listener {
         Material material = Material.CHEST;
         List<String> lore = new ArrayList<>();
         String sound = "";
+        /** Reward category used for the GUI icon and the upcoming marker. */
+        String category = "";
         final List<ItemStack> rewards = new ArrayList<>();
     }
 
     private final Map<Integer, RewardDefinition> dailyRewards = new HashMap<>();
+    /** daily-rewards.yml, the file that actually holds reward-mode and stacking. */
+    private org.bukkit.configuration.file.YamlConfiguration dailyFile;
     private final RewardDefinition defaultDaily = new RewardDefinition();
     private final List<TimedGoal> playtimeGoals = new ArrayList<>();
     private final Map<UUID, PlayerData> data = new ConcurrentHashMap<>();
@@ -118,7 +122,7 @@ public final class RewardsModule extends EssentialsModule implements Listener {
     private void loadDefinitions() {
         dailyRewards.clear();
         playtimeGoals.clear();
-        var dailyFile = org.bukkit.configuration.file.YamlConfiguration
+        dailyFile = org.bukkit.configuration.file.YamlConfiguration
                 .loadConfiguration(ensureDefaultFile("daily-rewards.yml"));
         var dailySection = dailyFile.getConfigurationSection("daily-rewards");
         if (dailySection != null) {
@@ -174,6 +178,7 @@ public final class RewardsModule extends EssentialsModule implements Listener {
             definition.lore = display.getStringList("lore");
         }
         definition.sound = root.getString(key + ".redeem-sound", "");
+        definition.category = root.getString(key + ".category", "");
         var rewards = root.getMapList(key + ".rewards");
         for (Map<?, ?> raw : rewards) {
             String type = String.valueOf(raw.get("type"));
@@ -273,6 +278,26 @@ public final class RewardsModule extends EssentialsModule implements Listener {
     /* claiming                                                           */
     /* ------------------------------------------------------------------ */
 
+    /** Reward-mode / stacking / upcoming live in daily-rewards.yml, not config.yml. */
+    private String dailyString(String path, String def) {
+        return dailyFile == null ? def : dailyFile.getString(path, def);
+    }
+
+    private boolean dailyBool(String path, boolean def) {
+        return dailyFile == null ? def : dailyFile.getBoolean(path, def);
+    }
+
+    /** Every reward registered for a day (used when stacking is enabled). */
+    private List<RewardDefinition> dailyRewardsForDay(int day) {
+        List<RewardDefinition> out = new ArrayList<>();
+        RewardDefinition exact = dailyRewards.get(day);
+        if (exact != null) {
+            out.add(exact);
+        }
+        out.add(defaultDaily);
+        return out;
+    }
+
     private RewardDefinition definitionForDay(int day) {
         RewardDefinition definition = dailyRewards.get(day);
         return definition == null ? defaultDaily : definition;
@@ -285,7 +310,10 @@ public final class RewardsModule extends EssentialsModule implements Listener {
             return;
         }
         long now = System.currentTimeMillis();
-        boolean streakContinues = playerData.lastClaim != 0
+        // reward-mode: streak resets the ladder on a missed day, "static" keeps
+        // the day the player reached so it never goes backwards.
+        String rewardMode = dailyString("reward-mode", "streak").toLowerCase(java.util.Locale.ROOT);
+        boolean streakContinues = rewardMode.equals("static") || playerData.lastClaim != 0
                 && java.time.Instant.ofEpochMilli(playerData.lastClaim).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
                 .plusDays(1).equals(java.time.Instant.ofEpochMilli(now)
                         .atZone(java.time.ZoneId.systemDefault()).toLocalDate());
@@ -293,8 +321,16 @@ public final class RewardsModule extends EssentialsModule implements Listener {
             playerData.day = 1;
             playerData.streak = 0;
         }
+        // allow-reward-stacking: hand out every reward of the current day, not just
+        // the highest-priority one. Without stacking only the day's reward is given.
         RewardDefinition definition = definitionForDay(playerData.day);
-        give(player, definition);
+        if (dailyBool("allow-reward-stacking", false)) {
+            for (RewardDefinition extra : dailyRewardsForDay(playerData.day)) {
+                give(player, extra);
+            }
+        } else {
+            give(player, definition);
+        }
         playerData.lastClaim = now;
         playerData.streak++;
         int maxDay = dailyRewards.isEmpty() ? 1 : dailyRewards.keySet().stream().max(Integer::compareTo).orElse(1);
@@ -412,7 +448,14 @@ public final class RewardsModule extends EssentialsModule implements Listener {
             RewardDefinition definition = definitionForDay(day);
             boolean claimed = day < playerData.day || (!canClaimDaily(playerData) && day == playerData.day - 1);
             boolean current = day == playerData.day;
-            ItemStack item = new ItemStack(definition.material, Math.max(1, definition.amount));
+            // A reward's category provides the GUI icon; the display-item material wins
+            // when the category is unknown, so old configs keep working.
+            String upcoming = dailyString("upcoming-category", "large");
+            boolean isUpcoming = !definition.category.isEmpty() && definition.category.equalsIgnoreCase(upcoming);
+            Material icon = definition.category.isEmpty()
+                    ? definition.material
+                    : categoryMaterial(definition.category, definition.material);
+            ItemStack item = new ItemStack(icon, Math.max(1, definition.amount));
             if (item.getItemMeta() != null) {
                 ItemMeta meta = item.getItemMeta();
                 meta.displayName(Text.parse((claimed ? "<green>" : current ? "<gold>" : "<gray>")
@@ -422,6 +465,9 @@ public final class RewardsModule extends EssentialsModule implements Listener {
                     lore.add(Text.parse(line));
                 }
                 lore.add(Text.parse(claimed ? "<green>Claimed" : current ? "<yellow>Click to claim" : "<dark_gray>Locked"));
+                if (isUpcoming) {
+                    lore.add(Text.parse("<light_purple>Upcoming category: " + definition.category));
+                }
                 meta.lore(lore);
                 item.setItemMeta(meta);
             }
@@ -441,9 +487,20 @@ public final class RewardsModule extends EssentialsModule implements Listener {
         inventory.setItem(49, info);
         openGuis.put(player.getUniqueId(), "main");
         player.openInventory(inventory);
-        if (categories == null) {
-            // categories are only used for the original item templates, nothing to add
+    }
+
+    /** Icon material for a reward day, from {@code categories.<tier>.material}. */
+    private Material categoryMaterial(String tier, Material fallback) {
+        var categories = config().getConfigurationSection("categories");
+        if (categories == null || !categories.isConfigurationSection(tier)) {
+            return fallback;
         }
+        String name = categories.getString(tier + ".material");
+        if (name == null) {
+            return fallback;
+        }
+        Material material = Material.matchMaterial(name);
+        return material == null ? fallback : material;
     }
 
     @EventHandler

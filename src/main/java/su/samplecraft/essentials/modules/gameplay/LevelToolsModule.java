@@ -246,6 +246,64 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
         item.setItemMeta(meta);
     }
 
+    /* ------------------------------------------------------------------ */
+    /* anvil merging                                                      */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * Merges the tool stats of both anvil inputs according to
+     * {@code anvil_combine}: {@code ADD_BOTH}, {@code HIGHER_OF_BOTH} or
+     * {@code LOWER_OF_BOTH}. Only fires when both slots hold a tool we track.
+     */
+    @org.bukkit.event.EventHandler(ignoreCancelled = true)
+    public void onPrepareAnvil(org.bukkit.event.inventory.PrepareAnvilEvent event) {
+        org.bukkit.inventory.AnvilInventory inventory = event.getInventory();
+        ItemStack first = inventory.getItem(0);
+        ItemStack second = inventory.getItem(1);
+        if (first == null || second == null) {
+            return;
+        }
+        if (!isTracked(first) || !isTracked(second)) {
+            return;
+        }
+        int levelA = level(first);
+        int levelB = level(second);
+        double xpA = xp(first);
+        double xpB = xp(second);
+        String mode = cfgString("anvil_combine", "ADD_BOTH").trim().toUpperCase(Locale.ROOT);
+        int level;
+        double xp;
+        switch (mode) {
+            case "HIGHER_OF_BOTH" -> {
+                level = Math.max(levelA, levelB);
+                xp = levelA == levelB ? Math.max(xpA, xpB) : (level == levelA ? xpA : xpB);
+            }
+            case "LOWER_OF_BOTH" -> {
+                level = Math.min(levelA, levelB);
+                xp = levelA == levelB ? Math.min(xpA, xpB) : (level == levelA ? xpA : xpB);
+            }
+            default -> {
+                level = levelA + levelB;
+                xp = xpA + xpB;
+            }
+        }
+        ItemStack result = event.getResult();
+        if (result == null || result.getType().isAir()) {
+            return;
+        }
+        setLevel(result, level);
+        setXp(result, xp);
+        event.setResult(result);
+    }
+
+    /** True when the item carries our level marker. */
+    private boolean isTracked(ItemStack item) {
+        if (item == null || item.getItemMeta() == null) {
+            return false;
+        }
+        return item.getItemMeta().getPersistentDataContainer().has(levelKey, PersistentDataType.INTEGER);
+    }
+
     /** Evaluates {@code level_xp_formula}, e.g. {@code 100 + {current_level} * 100}. */
     private double requiredXp(int currentLevel) {
         String formula = cfgString("level_xp_formula", "100 + {current_level} * 100")
