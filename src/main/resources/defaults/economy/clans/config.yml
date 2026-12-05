@@ -1,6 +1,28 @@
 # ============================================================== #
 #                     VRX Clans - Configuration                  #
 # ============================================================== #
+#
+# PORT NOTE - read before changing anything here.
+# This module is a partial port of VRX-Clans 1.0.4. The following
+# subsystems exist in the original jar but are NOT implemented here:
+#
+#   shop.*           upgrade shop (/clan shop, /clan shopupgrade)
+#   achievements.*   /clan achievements
+#   quests.*         weekly clan quests
+#   mail.*           /clan mail
+#   profiles.*       /clan profile, /clan desc, /clan icon
+#   applications.*   /clan apply | applications | accept | deny
+#   war.*            /clan war, /clan warhistory
+#   vault-*          /clan vault
+#   homes.*          multi-home support (only a single /clan base exists)
+#   season-reward    end-of-season payout
+#   admin-editor.*   in-game config editor
+#   gui-theme*       GUI skin selection
+#
+# Their keys are kept verbatim so an existing VRX-Clans config still
+# loads, but editing them has no effect today. Everything else in this
+# file is read by ClansModule.
+# ============================================================== #
 
 language: "en_US"
 max-members: 15
@@ -158,12 +180,6 @@ clan-tags:
     - "&d"
     - "&e"
     - "&6"
-  chat:
-    enabled: true
-    format: "&8[%tagcolor%%tag%&8] "
-  tab:
-    enabled: true
-    format: "&8[%tagcolor%%tag%&8] &f%player%"
 
 homes:
   enabled: true
@@ -256,3 +272,4 @@ help-lines:
   - " &f/clan setbase | base &8- &7clan base + teleport"
   - " &f/clan chat &8- &7toggle clan chat"
   - " &f/clan info [clan] | list | rename <name> | motd <text>"
+  - " &f/clan tag <tag> | tagcolor <color> &8- &7chat tag"

@@ -175,7 +175,7 @@ missing keys fall back to English.
 | --- | --- | --- |
 | `auction` | CrazyAuctions-1.7.0.jar | Auction house with selling, bidding, expired items and categories |
 | `bounty` | AsBounty-1.0.0.jar | Bounty GUI with sorting, search and Vault payouts |
-| `clans` | vrx-clans-1.0.4.jar | Clans with ranks, bank, levels, diplomacy, base and clan chat |
+| `clans` | vrx-clans-1.0.4.jar | Clans with ranks, bank, levels, diplomacy, base, clan chat and chat tags. **Partial port:** the original also had clan shop, achievements, quests, mail, profiles, applications, wars, vault, multi-home and a season reward; those config blocks are still present but not wired up |
 | `jobs` | UJobs-1.0.7.jar | Jobs with per-action XP/money rewards, levels and leaderboards |
 | `orders` | DonutOrders-1.9.2.jar | Buy-order market with delivery, stash, tax and expiry |
 | `rankmenu` | AxRankMenu-1.17.0.jar | Rank shop GUI with weighted ranks, discounts and configurable buy actions |

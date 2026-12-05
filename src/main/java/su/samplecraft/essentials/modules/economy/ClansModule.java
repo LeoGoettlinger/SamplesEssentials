@@ -22,6 +22,7 @@ import org.jetbrains.annotations.NotNull;
 import su.samplecraft.essentials.SamplesEssentials;
 import su.samplecraft.essentials.module.EssentialsModule;
 import su.samplecraft.essentials.util.Money;
+import net.kyori.adventure.text.Component;
 import su.samplecraft.essentials.util.Text;
 
 import java.io.File;
@@ -49,8 +50,12 @@ import java.util.UUID;
  *   <li>level + XP from mining and kills, level rewards (bank + commands),</li>
  *   <li>diplomacy: ally/rival/neutral with per-clan limits,</li>
  *   <li>clan base with a radius and a delayed teleport,</li>
- *   <li>clan chat plus a global chat tag, friendly-fire protection.</li>
+ *   <li>clan chat plus a global chat tag ({@code /clan tag}, {@code /clan tagcolor}),</li>
+ *   <li>friendly-fire protection.</li>
  * </ul>
+ * Not ported from the original (config keys kept, but unused): clan shop,
+ * achievements, quests, mail, profiles, applications, wars, vault, multi-home
+ * support and the season reward. See the header of the default config.
  * Rebuilt on a YAML {@code clans.yml} store instead of the original MySQL/SQLite
  * stack; Vault is used through the services manager exactly like other economy
  * modules do.
@@ -86,6 +91,10 @@ public final class ClansModule extends EssentialsModule implements Listener {
         double baseZ;
         float baseYaw;
         String motd = "";
+        /** Short clan tag shown in chat, auto-generated from the name when unset. */
+        String tag = "";
+        /** Colour code prefix for the tag, one of clan-tags.allowed-colors. */
+        String tagColor = "&7";
         long lastUpkeep = 0L;
 
         int size() {
@@ -191,6 +200,8 @@ public final class ClansModule extends EssentialsModule implements Listener {
             clan.allies.addAll(section.getStringList("allies"));
             clan.rivals.addAll(section.getStringList("rivals"));
             clan.motd = section.getString("motd", "");
+            clan.tag = section.getString("tag", "");
+            clan.tagColor = section.getString("tag-color", "&7");
             clan.lastUpkeep = section.getLong("last-upkeep", 0L);
             if (section.isString("base.world")) {
                 clan.baseWorld = section.getString("base.world");
@@ -240,6 +251,8 @@ public final class ClansModule extends EssentialsModule implements Listener {
             yaml.set(base + "allies", new ArrayList<>(clan.allies));
             yaml.set(base + "rivals", new ArrayList<>(clan.rivals));
             yaml.set(base + "motd", clan.motd);
+            yaml.set(base + "tag", clan.tag);
+            yaml.set(base + "tag-color", clan.tagColor);
             yaml.set(base + "last-upkeep", clan.lastUpkeep);
             if (clan.baseWorld != null) {
                 yaml.set(base + "base.world", clan.baseWorld);
@@ -564,6 +577,77 @@ public final class ClansModule extends EssentialsModule implements Listener {
         baseTeleports.remove(event.getPlayer().getUniqueId());
     }
 
+    /* ------------------------------------------------------------------ */
+    /* clan tags                                                          */
+    /* ------------------------------------------------------------------ */
+
+    /** The tag to show: the stored one, or the first letters of the clan name. */
+    private String tagOf(Clan clan) {
+        if (!clan.tag.isEmpty()) {
+            return clan.tag;
+        }
+        if (!cfgBool("clan-tags.auto-generate-from-name", true)) {
+            return "";
+        }
+        String name = clan.name == null ? "" : clan.name;
+        int max = Math.max(2, Math.min(5, cfgInt("clan-tags.max-length", 5)));
+        String generated = name.replaceAll("[^A-Za-z0-9]", "");
+        return generated.length() <= max ? generated.toUpperCase(Locale.ROOT)
+                : generated.substring(0, max).toUpperCase(Locale.ROOT);
+    }
+
+    private boolean tagEnabled() {
+        return cfgBool("clan-tags.enabled", true);
+    }
+
+    /** Rejects tags that are too short/long, blocked, or contain colour codes. */
+    private String tagProblem(String tag) {
+        if (tag.length() < cfgInt("clan-tags.min-length", 2)) {
+            return "tag-too-short";
+        }
+        if (tag.length() > cfgInt("clan-tags.max-length", 5)) {
+            return "tag-too-long";
+        }
+        for (String blocked : cfgStringList("clan-tags.blocked-tags")) {
+            if (blocked.equalsIgnoreCase(tag)) {
+                return "tag-blocked";
+            }
+        }
+        if (!tag.matches("[A-Za-z0-9]+")) {
+            return "tag-invalid";
+        }
+        return null;
+    }
+
+    /**
+     * Prefixes global chat with the clan tag. Runs at MONITOR so every other
+     * plugin has had its say and the message only changes if it still exists.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onGlobalChat(io.papermc.paper.event.player.AsyncChatEvent event) {
+        if (!tagEnabled() || !cfgBool("prefix-in-global-chat", true)) {
+            return;
+        }
+        Clan clan = clanOf(event.getPlayer().getUniqueId());
+        if (clan == null) {
+            return;
+        }
+        // The configured format is only the tag prefix; the vanilla display name
+        // and the message follow immediately, so nothing is swallowed.
+        String tag = tagOf(clan);
+        if (tag.isEmpty()) {
+            return;
+        }
+        // The original plugin reads the flat keys below; the clan-tags.chat.*
+        // block in the default config was never wired up there either.
+        String prefix = cfgString("global-chat-prefix-format", "&8[%tagcolor%%tag%&8] ")
+                .replace("%tagcolor%", clan.tagColor == null ? "" : clan.tagColor)
+                .replace("%tag%", tag)
+                .replace("%player%", event.getPlayer().getName());
+        event.renderer((source, displayName, message, viewer) ->
+                Text.parse(prefix).append(displayName).append(Component.text(": ")).append(message));
+    }
+
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onChat(io.papermc.paper.event.player.AsyncChatEvent event) {
         if (!clanChat.getOrDefault(event.getPlayer().getUniqueId(), false)) {
@@ -624,6 +708,8 @@ public final class ClansModule extends EssentialsModule implements Listener {
                 case "list", "top" -> list(sender);
                 case "rename" -> rename(sender, args);
                 case "motd" -> motd(sender, args);
+                case "tag" -> tagCmd(sender, args);
+                case "tagcolor" -> tagColorCmd(sender, args);
                 case "help" -> sendHelp(sender);
                 default -> sendHelp(sender);
             }
@@ -1226,6 +1312,64 @@ public final class ClansModule extends EssentialsModule implements Listener {
             }
         }
 
+        private void tagCmd(CommandSender sender, String[] args) {
+            Player player = player(sender);
+            if (player == null) {
+                return;
+            }
+            Clan clan = own(player);
+            if (clan == null) {
+                return;
+            }
+            if (!tagEnabled()) {
+                reply(player, "tag-disabled");
+                return;
+            }
+            if (args.length < 2) {
+                reply(player, "tag-current", "tag", tagOf(clan));
+                return;
+            }
+            if (!require(player, clan, Rank.LEADER)) {
+                return;
+            }
+            String candidate = args[1].toUpperCase(Locale.ROOT);
+            String problem = tagProblem(candidate);
+            if (problem != null) {
+                reply(player, problem, "max", String.valueOf(cfgInt("clan-tags.max-length", 5)),
+                        "min", String.valueOf(cfgInt("clan-tags.min-length", 2)));
+                return;
+            }
+            clan.tag = candidate;
+            save();
+            reply(player, "tag-set", "tag", candidate);
+        }
+
+        private void tagColorCmd(CommandSender sender, String[] args) {
+            Player player = player(sender);
+            if (player == null) {
+                return;
+            }
+            Clan clan = own(player);
+            if (clan == null) {
+                return;
+            }
+            if (args.length < 2) {
+                reply(player, "tagcolor-usage");
+                return;
+            }
+            if (!require(player, clan, Rank.LEADER)) {
+                return;
+            }
+            String color = args[1].startsWith("&") ? args[1] : "&" + args[1];
+            if (!cfgStringList("clan-tags.allowed-colors").contains(color)) {
+                reply(player, "tagcolor-not-allowed");
+                return;
+            }
+            clan.tagColor = color;
+            save();
+            reply(player, "tagcolor-set", "color", color);
+        }
+
         private void motd(CommandSender sender, String[] args) {
             Player player = player(sender);
             if (player == null) {
@@ -1255,7 +1399,7 @@ public final class ClansModule extends EssentialsModule implements Listener {
                 List<String> options = new ArrayList<>(List.of("create", "disband", "invite", "join",
                         "leave", "kick", "promote", "demote", "chat", "bank", "deposit", "withdraw",
                         "ally", "rival", "neutral", "base", "setbase", "info", "list", "rename",
-                        "motd", "help"));
+                        "motd", "tag", "tagcolor", "help"));
                 String prefix = args[0].toLowerCase(Locale.ROOT);
                 options.removeIf(option -> !option.startsWith(prefix));
                 return options;
@@ -1267,6 +1411,13 @@ public final class ClansModule extends EssentialsModule implements Listener {
                     List<String> names = new ArrayList<>();
                     clans.values().forEach(clan -> names.add(clan.name));
                     return names;
+                }
+                if (sub.equals("tagcolor")) {
+                    List<String> colors = new ArrayList<>();
+                    for (String color : cfgStringList("clan-tags.allowed-colors")) {
+                        colors.add(color.replace("&", ""));
+                    }
+                    return colors;
                 }
                 if (!sub.equals("create") && !sub.equals("list") && !sub.equals("rename")) {
                     return null;
