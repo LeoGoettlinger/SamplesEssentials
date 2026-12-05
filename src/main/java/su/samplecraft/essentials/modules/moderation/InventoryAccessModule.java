@@ -289,16 +289,16 @@ public final class InventoryAccessModule extends EssentialsModule implements Lis
                                  @NotNull org.bukkit.command.Command command,
                                  @NotNull String label, String @NotNull [] args) {
             if (!(sender instanceof Player player)) {
-                reply(sender, "players-only");
+                sender.sendMessage(msgComponent("players-only"));
                 return true;
             }
             if (args.length < 1) {
-                reply(player, "search-usage");
+                player.sendMessage(msgComponent("search-usage"));
                 return true;
             }
             org.bukkit.Material material = org.bukkit.Material.matchMaterial(args[0]);
             if (material == null) {
-                reply(player, "search-invalid-material", "material", args[0]);
+                player.sendMessage(msgComponent("search-invalid-material", "material", args[0]));
                 return true;
             }
             int radius = 5;
@@ -306,7 +306,7 @@ public final class InventoryAccessModule extends EssentialsModule implements Lis
                 try {
                     radius = Integer.parseInt(args[1]);
                 } catch (NumberFormatException e) {
-                    reply(player, "search-usage");
+                    player.sendMessage(msgComponent("search-usage"));
                     return true;
                 }
             }
@@ -339,11 +339,11 @@ public final class InventoryAccessModule extends EssentialsModule implements Lis
                 }
             }
             if (hits.isEmpty()) {
-                reply(player, "search-none", "material", material.name());
+                player.sendMessage(msgComponent("search-none", "material", material.name()));
                 return true;
             }
-            reply(player, "search-header", "count", String.valueOf(hits.size()),
-                    "material", material.name());
+            player.sendMessage(msgComponent("search-header", "count", String.valueOf(hits.size()),
+                    "material", material.name()));
             for (String hit : hits) {
                 player.sendMessage(Text.parse("&8- &7" + hit));
             }
