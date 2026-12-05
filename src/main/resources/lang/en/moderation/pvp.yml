@@ -37,3 +37,6 @@ tag:
   removed: "{prefix}&7Removed the combat tag of &f%player%&7."
 combat-log:
   broadcast: "{prefix}&c%player% &7logged out during combat!"
+eat-blocked: "{prefix}&cYou can't eat while in combat!"
+inventory-blocked: "{prefix}&cYou can't open containers while in combat!"
+totem-blocked: "{prefix}&cTotems of undying don't work while in combat!"

@@ -170,8 +170,23 @@ public final class PvPModule extends EssentialsModule implements Listener {
         return until != null && until > System.currentTimeMillis();
     }
 
+    /** True when the player's world is listed under {@code general.world-exclusions}. */
+    private boolean worldExcluded(Player player) {
+        String world = player.getWorld().getName();
+        for (String excluded : cfgStringList("general.world-exclusions")) {
+            if (excluded.equalsIgnoreCase(world)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void tag(Player player) {
         if (!tagEnabled() || player.hasPermission("samplese.pvp.bypass")) {
+            return;
+        }
+        // Worlds listed under general.world-exclusions opt out of every PvP feature.
+        if (worldExcluded(player)) {
             return;
         }
         tagUntil.put(player.getUniqueId(), System.currentTimeMillis() + tagSeconds() * 1000L);
@@ -338,7 +353,18 @@ public final class PvPModule extends EssentialsModule implements Listener {
                 && projectile.getShooter() instanceof Player shooter) {
             attacker = shooter;
         }
-        if (attacker == null || attacker.equals(victim)) {
+        if (attacker == null) {
+            return;
+        }
+        if (attacker.equals(victim)) {
+            // Optionally treat self-inflicted damage as entering combat.
+            if (cfgBool("combat-tag.self-tag", false) && !worldExcluded(victim)) {
+                tag(victim);
+            }
+            return;
+        }
+        // An excluded world has no PvP at all, so nothing below may apply there.
+        if (worldExcluded(victim) || worldExcluded(attacker)) {
             return;
         }
         // PvP toggle and newbie protection
@@ -447,6 +473,69 @@ public final class PvPModule extends EssentialsModule implements Listener {
         if (cfgBool("combat-tag.actions-blocked.elytra.block-gliding", true)) {
             event.setCancelled(true);
             reply(player, "elytra-blocked");
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPearlTeleport(PlayerTeleportEvent event) {
+        if (event.getCause() != PlayerTeleportEvent.TeleportCause.ENDER_PEARL) {
+            return;
+        }
+        Player player = event.getPlayer();
+        if (tagged(player) && cfgBool("combat-tag.ender-pearl-renews-tag", false)) {
+            tag(player);
+        }
+    }
+
+    /**
+     * {@code newbie.protect-from-everything} extends the newbie shield beyond PvP to
+     * environmental damage (fall, fire, mobs). Off by default - it is a blunt tool.
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onAnyDamage(org.bukkit.event.entity.EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        if (event instanceof EntityDamageByEntityEvent) {
+            return; // handled by onDamage, which respects the PvP toggle
+        }
+        if (cfgBool("newbie.protect-from-everything", false) && newbieProtected(player)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onConsume(org.bukkit.event.player.PlayerItemConsumeEvent event) {
+        Player player = event.getPlayer();
+        if (tagged(player) && !player.hasPermission("samplese.pvp.bypass")
+                && cfgBool("combat-tag.actions-blocked.eat", false)) {
+            event.setCancelled(true);
+            reply(player, "eat-blocked");
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInventoryOpen(org.bukkit.event.inventory.InventoryOpenEvent event) {
+        if (!(event.getPlayer() instanceof Player player)) {
+            return;
+        }
+        if (tagged(player) && !player.hasPermission("samplese.pvp.bypass")
+                && cfgBool("combat-tag.actions-blocked.open-inventory", false)
+                && !(event.getInventory().getHolder() instanceof Player)) {
+            event.setCancelled(true);
+            reply(player, "inventory-blocked");
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onResurrect(org.bukkit.event.entity.EntityResurrectEvent event) {
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        if (tagged(player) && !player.hasPermission("samplese.pvp.bypass")
+                && cfgBool("combat-tag.actions-blocked.totem-of-undying", false)) {
+            event.setCancelled(true);
+            reply(player, "totem-blocked");
         }
     }
 
