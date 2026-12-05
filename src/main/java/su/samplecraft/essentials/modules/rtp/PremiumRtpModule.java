@@ -2,6 +2,7 @@ package su.samplecraft.essentials.modules.rtp;
 
 import org.bukkit.entity.Player;
 import su.samplecraft.essentials.module.EssentialsModule;
+import su.samplecraft.essentials.util.Money;
 
 import java.util.Map;
 import java.util.UUID;
@@ -103,14 +104,14 @@ public final class PremiumRtpModule extends EssentialsModule {
             player.sendMessage(msgComponent("not-enough-money", "cost", economy.format(cost)));
             return false;
         }
-        economy.withdrawPlayer(player, cost);
+        if (!Money.take(economy, player, cost)) {
+            player.sendMessage(msgComponent("not-enough-money", "cost", economy.format(cost)));
+            return false;
+        }
         return true;
     }
 
     private void refund(Player player, double cost) {
-        net.milkbowl.vault.economy.Economy economy = economy();
-        if (economy != null) {
-            economy.depositPlayer(player, cost);
-        }
+        Money.give(economy(), player, cost);
     }
 }

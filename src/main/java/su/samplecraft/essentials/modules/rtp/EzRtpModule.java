@@ -17,6 +17,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import su.samplecraft.essentials.SamplesEssentials;
 import su.samplecraft.essentials.config.ModuleStorage;
 import su.samplecraft.essentials.module.EssentialsModule;
+import su.samplecraft.essentials.util.Money;
 import su.samplecraft.essentials.util.Text;
 
 import java.time.DayOfWeek;
@@ -522,7 +523,10 @@ public final class EzRtpModule extends EssentialsModule implements Listener {
                     player.sendMessage(msgComponent("insufficient-funds", "cost", String.format(Locale.US, "%.2f", limits.cost())));
                     return;
                 }
-                economy.withdrawPlayer(player, limits.cost());
+                if (!Money.take(economy, player, limits.cost())) {
+                    player.sendMessage(msgComponent("insufficient-funds", "cost", String.format(Locale.US, "%.2f", limits.cost())));
+                    return;
+                }
             }
         }
 

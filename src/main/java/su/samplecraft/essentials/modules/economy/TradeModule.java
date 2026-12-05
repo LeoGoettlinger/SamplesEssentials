@@ -10,6 +10,7 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import su.samplecraft.essentials.util.Money;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
@@ -305,14 +306,34 @@ public final class TradeModule extends EssentialsModule implements Listener {
             return;
         }
         trade.finishing = true;
-        // Money and XP first so item space is judged after the currency moved.
+        // Nothing may be moved unless both sides can pay: a trade is all-or-nothing.
+        Economy economy = economy();
+        boolean moneyInvolved = trade.firstMoney > 0 || trade.secondMoney > 0;
+        if (moneyInvolved && economy == null) {
+            trade.finishing = false;
+            reply(first, "no-economy");
+            reply(second, "no-economy");
+            return;
+        }
+        if (!Money.take(economy, first, trade.firstMoney)) {
+            trade.finishing = false;
+            reply(first, "not-enough-money");
+            reply(second, "partner-cannot-pay", "player", first.getName());
+            return;
+        }
+        if (!Money.take(economy, second, trade.secondMoney)) {
+            // Refund the first side - it already paid.
+            Money.give(economy, first, trade.firstMoney);
+            trade.finishing = false;
+            reply(second, "not-enough-money");
+            reply(first, "partner-cannot-pay", "player", second.getName());
+            return;
+        }
         if (trade.firstMoney > 0) {
-            economy().withdrawPlayer(first, trade.firstMoney);
-            economy().depositPlayer(second, trade.firstMoney * (1 - taxRate()));
+            Money.give(economy, second, trade.firstMoney * (1 - taxRate()));
         }
         if (trade.secondMoney > 0) {
-            economy().withdrawPlayer(second, trade.secondMoney);
-            economy().depositPlayer(first, trade.secondMoney * (1 - taxRate()));
+            Money.give(economy, first, trade.secondMoney * (1 - taxRate()));
         }
         int firstXp = trade.firstXp;
         int secondXp = trade.secondXp;

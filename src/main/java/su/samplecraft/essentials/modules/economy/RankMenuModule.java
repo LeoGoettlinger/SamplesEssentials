@@ -20,6 +20,7 @@ import org.bukkit.permissions.PermissionDefault;
 import org.jetbrains.annotations.NotNull;
 import su.samplecraft.essentials.SamplesEssentials;
 import su.samplecraft.essentials.module.EssentialsModule;
+import su.samplecraft.essentials.util.Money;
 import su.samplecraft.essentials.util.Text;
 
 import java.io.File;
@@ -256,8 +257,9 @@ public final class RankMenuModule extends EssentialsModule implements Listener {
             reply(player, "no-currency", "price", format(cost));
             return;
         }
-        if (economy != null) {
-            economy.getProvider().withdrawPlayer(player, cost);
+        if (economy != null && !Money.take(economy.getProvider(), player, cost)) {
+            reply(player, "no-currency", "price", format(cost));
+            return;
         }
         if (rank.buyActions.isEmpty()) {
             reply(player, "purchased", "rank", rank.name);

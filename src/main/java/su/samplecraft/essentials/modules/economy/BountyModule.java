@@ -9,6 +9,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import su.samplecraft.essentials.util.Money;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -242,7 +243,10 @@ public final class BountyModule extends EssentialsModule implements Listener {
                 player.sendMessage(msgComponent("not-enough-balance"));
                 return true;
             }
-            economy.withdrawPlayer(player, amount);
+            if (!Money.take(economy, player, amount)) {
+                player.sendMessage(msgComponent("not-enough-balance"));
+                return true;
+            }
             addBounty(target.id(), target.name(), amount);
 
             player.sendMessage(msgComponent("bounty-added",

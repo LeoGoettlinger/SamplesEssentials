@@ -17,6 +17,7 @@ import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.NotNull;
 import su.samplecraft.essentials.SamplesEssentials;
 import su.samplecraft.essentials.module.EssentialsModule;
+import su.samplecraft.essentials.util.Money;
 import su.samplecraft.essentials.util.Text;
 
 import java.text.SimpleDateFormat;
@@ -198,7 +199,13 @@ public final class SignItemModule extends EssentialsModule {
             sound(player, false);
             return true;
         }
-        economy.withdrawPlayer(player, cost);
+        if (!Money.take(economy, player, cost)) {
+            if (cfgBool("settings.vault.messages.payment-failed", true)) {
+                message(player, "vault-withdraw-fail", "cost", formatCost(cost));
+            }
+            sound(player, false);
+            return true;
+        }
         if (cfgBool("settings.vault.messages.payment-successful", true)) {
             message(player, "vault-withdraw-success", "cost", formatCost(cost));
         }

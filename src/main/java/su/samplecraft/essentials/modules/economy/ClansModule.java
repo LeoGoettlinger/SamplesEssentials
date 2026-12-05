@@ -21,6 +21,7 @@ import org.bukkit.permissions.PermissionDefault;
 import org.jetbrains.annotations.NotNull;
 import su.samplecraft.essentials.SamplesEssentials;
 import su.samplecraft.essentials.module.EssentialsModule;
+import su.samplecraft.essentials.util.Money;
 import su.samplecraft.essentials.util.Text;
 
 import java.io.File;
@@ -315,7 +316,10 @@ public final class ClansModule extends EssentialsModule implements Listener {
             reply(player, "need-money", "amount", format(amount));
             return false;
         }
-        economy.withdrawPlayer(player, amount);
+        if (!Money.take(economy, player, amount)) {
+            reply(player, "need-money", "amount", format(amount));
+            return false;
+        }
         return true;
     }
 
@@ -956,8 +960,9 @@ public final class ClansModule extends EssentialsModule implements Listener {
                     reply(player, "eco-not-enough");
                     return;
                 }
-                if (economy != null) {
-                    economy.withdrawPlayer(player, amount);
+                if (economy != null && !Money.take(economy, player, amount)) {
+                    reply(player, "eco-not-enough");
+                    return;
                 }
                 clan.bank += amount;
                 reply(player, "eco-deposit", "amount", format(amount));

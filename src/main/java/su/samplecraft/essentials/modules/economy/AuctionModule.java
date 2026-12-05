@@ -5,6 +5,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import su.samplecraft.essentials.util.Money;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
@@ -321,7 +322,10 @@ public final class AuctionModule extends EssentialsModule implements Listener {
             buyer.sendMessage(msgComponent("not-enough-money", "price", String.valueOf(listing.price)));
             return;
         }
-        economy.withdrawPlayer(buyer, listing.price);
+        if (!Money.take(economy, buyer, listing.price)) {
+            buyer.sendMessage(msgComponent("not-enough-money", "price", String.valueOf(listing.price)));
+            return;
+        }
         economy.depositPlayer(plugin.getServer().getOfflinePlayer(listing.seller), listing.price);
         listings.remove(listing.id);
         save();
@@ -354,7 +358,10 @@ public final class AuctionModule extends EssentialsModule implements Listener {
             bidder.sendMessage(msgComponent("not-enough-money", "price", String.valueOf(amount)));
             return;
         }
-        economy.withdrawPlayer(bidder, amount);
+        if (!Money.take(economy, bidder, amount)) {
+            bidder.sendMessage(msgComponent("not-enough-money", "price", String.valueOf(amount)));
+            return;
+        }
         if (listing.highestBidder != null) {
             economy.depositPlayer(plugin.getServer().getOfflinePlayer(listing.highestBidder), listing.highestBid);
             Player previous = plugin.getServer().getPlayer(listing.highestBidder);

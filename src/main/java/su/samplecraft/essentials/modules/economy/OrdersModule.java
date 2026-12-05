@@ -12,6 +12,7 @@ import org.jetbrains.annotations.NotNull;
 import su.samplecraft.essentials.SamplesEssentials;
 import su.samplecraft.essentials.config.ModuleStorage;
 import su.samplecraft.essentials.module.EssentialsModule;
+import su.samplecraft.essentials.util.Money;
 import su.samplecraft.essentials.util.Text;
 
 import java.text.DecimalFormat;
@@ -268,7 +269,11 @@ public final class OrdersModule extends EssentialsModule {
                     "cost", formatPrice(taxedTotal), "balance", formatPrice(economy.getBalance(buyer))));
             return;
         }
-        economy.withdrawPlayer(buyer, taxedTotal);
+        if (!Money.take(economy, buyer, taxedTotal)) {
+            buyer.sendMessage(msgComponent("insufficient-funds",
+                    "cost", formatPrice(taxedTotal), "balance", formatPrice(economy.getBalance(buyer))));
+            return;
+        }
         long now = System.currentTimeMillis();
         long expiresAt = now + cfgInt("orders.default-expiry-days", 7) * 86_400_000L;
         Order order = new Order(UUID.randomUUID(), buyer.getUniqueId(), buyer.getName(),
