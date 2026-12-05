@@ -14,7 +14,7 @@ import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.util.Vector;
 import su.samplecraft.essentials.module.EssentialsModule;
 
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -30,7 +30,7 @@ import java.util.UUID;
  */
 public final class SpawnElytraModule extends EssentialsModule implements Listener {
 
-    private final Map<UUID, Integer> boostsUsed = new HashMap<>();
+    private final Map<UUID, Integer> boostsUsed = new ConcurrentHashMap<>();
 
     public SpawnElytraModule(su.samplecraft.essentials.SamplesEssentials plugin) {
         super("gameplay", "spawnelytra", "spawnelytra-1.5.jar", "Elytra gliding inside configured spawn areas with boosts");
@@ -114,23 +114,55 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
         }
     }
 
+    /** Ends the module-granted flight and clears the per-flight boost counter. */
+    private void deactivate(Player player) {
+        if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) {
+            return; // those modes fly on their own
+        }
+        player.setFlying(false);
+        player.setAllowFlight(false);
+        boostsUsed.remove(player.getUniqueId());
+    }
+
+    @EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        // Logging out mid-flight would persist the granted allow-flight flag in the
+        // player file, handing out permanent survival flight.
+        deactivate(event.getPlayer());
+        // boost counters are per flight, not per player - never let them accumulate
+        boostsUsed.remove(event.getPlayer().getUniqueId());
+    }
+
     @EventHandler
     public void onMove(PlayerMoveEvent event) {
         Player player = event.getPlayer();
-        if (player.isFlying() || player.isGliding()) {
-            return;
+        // Leaving the spawn area must end the granted flight - otherwise a player
+        // keeps creative-style flight over the whole map in survival.
+        if (player.getAllowFlight() && (player.isFlying() || player.isGliding())) {
+            ConfigurationSection world = worldConfig(player);
+            if (world == null || !inArea(player, world)) {
+                deactivate(player);
+                return;
+            }
         }
-        if (player.getAllowFlight()) {
+        if (player.isFlying() || player.isGliding()) {
             return;
         }
         if (!player.isOnGround() || event.getTo() == null) {
             return;
         }
+        ConfigurationSection world = worldConfig(player);
+        if (world == null || !inArea(player, world)) {
+            return;
+        }
         if (player.isSneaking() && "sneak_jump".equalsIgnoreCase(activationMode(player))) {
-            ConfigurationSection world = worldConfig(player);
-            if (world != null && inArea(player, world)) {
-                activate(player, world);
-            }
+            activate(player, world);
+            return;
+        }
+        // Vanilla fires PlayerToggleFlightEvent only when allow-flight is set while the
+        // player stands on the ground, so arm the flag as soon as they enter the area.
+        if ("double_jump".equalsIgnoreCase(activationMode(player)) && !player.getAllowFlight()) {
+            player.setAllowFlight(true);
         }
     }
 
@@ -152,6 +184,28 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
             // keep the spawn elytra "gliding" state alive while flying inside the area
             boostsUsed.putIfAbsent(player.getUniqueId(), 0);
         }
+    }
+
+    /**
+     * {@code double_jump} is the default activation mode, but nothing implemented it:
+     * a player pressing jump twice while on the ground never entered flight at all.
+     * Minecraft toggles the allow-flight flag for exactly that gesture, so this is the
+     * event to hook.
+     */
+    @EventHandler(ignoreCancelled = true)
+    public void onToggleFlight(org.bukkit.event.player.PlayerToggleFlightEvent event) {
+        Player player = event.getPlayer();
+        if (!"double_jump".equalsIgnoreCase(activationMode(player))) {
+            return;
+        }
+        ConfigurationSection world = worldConfig(player);
+        if (world == null || !inArea(player, world)) {
+            return;
+        }
+        // Consume the vanilla double-jump and hand the player to the module's own
+        // flight handling; activate() re-grants the flight flag in a controlled way.
+        event.setCancelled(true);
+        activate(player, world);
     }
 
     @EventHandler
