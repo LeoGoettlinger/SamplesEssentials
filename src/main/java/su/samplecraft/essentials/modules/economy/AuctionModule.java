@@ -333,7 +333,7 @@ public final class AuctionModule extends EssentialsModule implements Listener {
             sellerOnline.sendMessage(msgComponent("item-sold",
                     "item", itemName(listing.item), "price", String.valueOf(listing.price), "buyer", buyer.getName()));
         }
-        playSound(buyer, cfgString("settings.sold-item-sound", "UI_BUTTON_CLICK"));
+        playSound(buyer, cfgString("settings.sounds.sold-item-sound", "UI_BUTTON_CLICK"));
     }
 
     private void bid(Player bidder, Listing listing, double amount) {
@@ -369,7 +369,7 @@ public final class AuctionModule extends EssentialsModule implements Listener {
         save();
         bidder.sendMessage(msgComponent("bid-placed",
                 "item", itemName(listing.item), "price", String.valueOf(amount)));
-        playSound(bidder, cfgString("settings.bid-sound", "ENTITY_EXPERIENCE_ORB_PICKUP"));
+        playSound(bidder, cfgString("settings.sounds.bid-sound", "ENTITY_EXPERIENCE_ORB_PICKUP"));
     }
 
     private void expireListings() {

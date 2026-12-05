@@ -1,6 +1,15 @@
 # Merged from BiggerEnderChest1.2.1.jar (structure of the old config)
 gui:
   enderchest-title: "&5Ender Chest"
+  # Title of the /enderchest <player> selector when an admin picks a target
+  selector-title: "&dSelect Player"
+
+selector:
+  # Sort the player list alphabetically (false = join order)
+  sort-alphabetically: true
+
+# Seconds between two ender chest opens (0 = no cooldown)
+cooldown-seconds: 0
 
 features:
   enable-vanilla-hook: true

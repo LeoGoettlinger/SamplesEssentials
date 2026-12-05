@@ -94,3 +94,6 @@ on-join:
 
 centers:
   named: {}
+
+# Blocks kept between a random teleport and the world border (0 = anywhere inside)
+border-margin: 0

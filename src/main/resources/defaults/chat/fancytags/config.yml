@@ -35,3 +35,9 @@ mineskin:
   # player heads. Kept for documentation; tags.yml stores finished values already.
   api-key: ""
   visibility: UNLISTED
+
+# Lines shown by /tags help
+help:
+  list: "<gray>/tags list <dark_gray>- <white>list all tags"
+  test: "<gray>/tags test <dark_gray>- <white>preview your tags"
+  reload: "<gray>/tags reload <dark_gray>- <white>reload tags.yml"

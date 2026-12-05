@@ -45,3 +45,7 @@ grave:
   piston-extend: true
   notify-on-join: true
   title: "&8Grave of %owner%"
+
+# Short form of grave.hologram.height-line; when present it wins over the long path.
+# holo:
+#   height-line: 0.28

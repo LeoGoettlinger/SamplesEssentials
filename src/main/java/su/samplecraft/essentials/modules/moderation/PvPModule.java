@@ -178,15 +178,15 @@ public final class PvPModule extends EssentialsModule implements Listener {
         if (cfgBool("combat-tag.glowing", true)) {
             player.setGlowing(true);
         }
-        if (cfgBool("combat-tag.boss-bar.enabled", false)) {
+        if (cfgBool("combat-tag.display.boss-bar.enabled", false)) {
             BossBar bar = tagBars.computeIfAbsent(player.getUniqueId(), uuid -> {
                 BossBar created = BossBar.bossBar(Component.empty(), 1.0F,
-                        barColor(cfgString("combat-tag.boss-bar.color", "RED")),
-                        barStyle(cfgString("combat-tag.boss-bar.style", "SOLID")));
+                        barColor(cfgString("combat-tag.display.boss-bar.color", "RED")),
+                        barStyle(cfgString("combat-tag.display.boss-bar.style", "SOLID")));
                 player.showBossBar(created);
                 return created;
             });
-            bar.name(Text.parse(cfgString("combat-tag.boss-bar.message", "&c⚔ Combat")
+            bar.name(Text.parse(cfgString("combat-tag.display.boss-bar.message", "&c⚔ Combat")
                     .replace("<time>", String.valueOf(tagSeconds()))));
         }
     }
@@ -200,7 +200,7 @@ public final class PvPModule extends EssentialsModule implements Listener {
         if (bar != null) {
             player.hideBossBar(bar);
         }
-        if (cfgBool("combat-tag.action-bar.enabled", true)) {
+        if (cfgBool("combat-tag.display.action-bar.enabled", true)) {
             player.sendActionBar(Component.empty());
         }
         reply(player, "untagged");
@@ -236,10 +236,10 @@ public final class PvPModule extends EssentialsModule implements Listener {
 
     private void showTagHud(Player player, long remainingMillis) {
         long seconds = Math.max(0, remainingMillis / 1000L);
-        if (cfgBool("combat-tag.action-bar.enabled", true)) {
-            String template = cfgString("combat-tag.action-bar.message", "&8[&c&lCombat&8]: &r<time>");
-            String symbol = cfgString("combat-tag.action-bar.symbol", "▊");
-            int bars = Math.max(1, cfgInt("combat-tag.action-bar.total-bars", 20));
+        if (cfgBool("combat-tag.display.action-bar.enabled", true)) {
+            String template = cfgString("combat-tag.display.action-bar.message", "&8[&c&lCombat&8]: &r<time>");
+            String symbol = cfgString("combat-tag.display.action-bar.symbol", "▊");
+            int bars = Math.max(1, cfgInt("combat-tag.display.action-bar.total-bars", 20));
             int filled = (int) Math.round(bars * (remainingMillis / (double) (tagSeconds() * 1000L)));
             StringBuilder progress = new StringBuilder();
             for (int i = 0; i < bars; i++) {
@@ -253,7 +253,7 @@ public final class PvPModule extends EssentialsModule implements Listener {
         if (bar != null) {
             bar.progress(Math.max(0F, Math.min(1F,
                     remainingMillis / (float) (tagSeconds() * 1000L))));
-            bar.name(Text.parse(cfgString("combat-tag.boss-bar.message", "&c⚔ Combat")
+            bar.name(Text.parse(cfgString("combat-tag.display.boss-bar.message", "&c⚔ Combat")
                     .replace("<time>", seconds + "s")));
         }
     }
