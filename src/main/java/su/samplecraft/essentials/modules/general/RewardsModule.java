@@ -606,8 +606,8 @@ public final class RewardsModule extends EssentialsModule implements Listener {
                 default -> {
                     if (args[0].equalsIgnoreCase("help")) {
                         player.sendMessage(msgComponent("help-header"));
-                        player.sendMessage(Text.parse("<gray>/rewards <dark_gray>- <white>open the rewards menu"));
-                        player.sendMessage(Text.parse("<gray>/rewards claim <dark_gray>- <white>claim today's reward"));
+                        player.sendMessage(msgComponent("help-open"));
+                        player.sendMessage(msgComponent("help-claim"));
                         return true;
                     }
                     openGui(player);

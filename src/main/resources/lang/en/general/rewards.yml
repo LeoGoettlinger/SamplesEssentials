@@ -13,3 +13,5 @@ set-playtime-usage: "{prefix}<red>Usage: /rewards set-playtime <minutes> <player
 playtime-set: "{prefix}<green>Set <white>{player}</white>'s playtime to <white>{playtime}</white> minutes."
 version: "{prefix}<gray>LushRewards port, version <white>{version}</white>."
 help-header: "{prefix}<gold>Rewards:"
+help-open: "<gray>/rewards <dark_gray>- <white>open the rewards menu"
+help-claim: "<gray>/rewards claim <dark_gray>- <white>claim today's reward"

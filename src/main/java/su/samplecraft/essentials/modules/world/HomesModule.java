@@ -310,12 +310,12 @@ public final class HomesModule extends EssentialsModule implements Listener {
             }
             if (item.getItemMeta() != null) {
                 ItemMeta meta = item.getItemMeta();
-                meta.displayName(Text.parse("&#ef6603" + home.name()));
+                meta.displayName(Text.parse(msg("gui-home-name").replace("{name}", home.name())));
                 meta.lore(List.of(
-                        Text.parse("<gray>" + home.world() + " <dark_gray>("
-                                + (int) home.x() + ", " + (int) home.y() + ", " + (int) home.z() + ")"),
-                        Text.parse("<green>Left-click to teleport"),
-                        Text.parse("<red>Shift-click to delete")));
+                        msgComponent("gui-home-location", "world", home.world(),
+                                "coords", (int) home.x() + ", " + (int) home.y() + ", " + (int) home.z()),
+                        msgComponent("gui-teleport"),
+                        msgComponent("gui-delete")));
                 item.setItemMeta(meta);
             }
             inventory.setItem(index, item);
@@ -328,17 +328,17 @@ public final class HomesModule extends EssentialsModule implements Listener {
     }
 
     private void openDeleteMenu(Player player, String homeName) {
-        Inventory inventory = Bukkit.createInventory(null, 27, Text.parse("&8Delete home " + homeName + "?"));
+        Inventory inventory = Bukkit.createInventory(null, 27, Text.parse(msg("gui-delete-title").replace("{name}", homeName)));
         ItemStack confirm = new ItemStack(Material.LIME_CONCRETE);
         if (confirm.getItemMeta() != null) {
             ItemMeta meta = confirm.getItemMeta();
-            meta.displayName(Text.parse("<green>Confirm delete"));
+            meta.displayName(Text.parse(msg("gui-confirm")));
             confirm.setItemMeta(meta);
         }
         ItemStack cancel = new ItemStack(Material.RED_CONCRETE);
         if (cancel.getItemMeta() != null) {
             ItemMeta meta = cancel.getItemMeta();
-            meta.displayName(Text.parse("<red>Cancel"));
+            meta.displayName(Text.parse(msg("gui-cancel")));
             cancel.setItemMeta(meta);
         }
         inventory.setItem(11, confirm);

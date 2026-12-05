@@ -7,3 +7,6 @@ reset-all: "{prefix}<green>Successfully reset all tool XP/levels for <white>{pla
 reset-hand: "{prefix}<green>Successfully reset the hand tool's XP/levels for <white>{player}</white>."
 info: "{prefix}<gray>Profile <white>{profile}<gray>: level <white>{level}<gray>, XP <white>{xp}</white>/<white>{max_xp}<gray> (max {max_level})."
 help-header: "{prefix}<gold>LevelTools:"
+help-reload: "<gray>/leveltools reload <dark_gray>- <white>reload profiles"
+help-resetall: "<gray>/leveltools resetall <player> <dark_gray>- <white>reset all tool XP"
+help-resethand: "<gray>/leveltools resethand [player] <dark_gray>- <white>reset the tool in hand"

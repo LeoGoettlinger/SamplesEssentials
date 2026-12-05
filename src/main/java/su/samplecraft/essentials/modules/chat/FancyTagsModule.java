@@ -362,7 +362,7 @@ public final class FancyTagsModule extends EssentialsModule implements Listener 
             player.sendMessage(Text.parse(cfgString("help.list", "<gray>/tags list <dark_gray>- <white>list all tags")));
             player.sendMessage(Text.parse(cfgString("help.test", "<gray>/tags test <dark_gray>- <white>preview your tags")));
             player.sendMessage(Text.parse(cfgString("help.reload", "<gray>/tags reload <dark_gray>- <white>reload tags.yml")));
-            player.sendMessage(Text.parse("<gray>Prefix with <white>%tags_&lt;name&gt;%</white> to use a tag elsewhere."));
+            player.sendMessage(msgComponent("help-placeholder"));
             return true;
         }
 

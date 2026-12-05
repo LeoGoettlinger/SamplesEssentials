@@ -756,9 +756,9 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
                                  @NotNull String label, String @NotNull [] args) {
             if (args.length == 0) {
                 sender.sendMessage(msgComponent("help-header"));
-                sender.sendMessage(Text.parse("<gray>/leveltools reload <dark_gray>- <white>reload profiles"));
-                sender.sendMessage(Text.parse("<gray>/leveltools resetall <player> <dark_gray>- <white>reset all tool XP"));
-                sender.sendMessage(Text.parse("<gray>/leveltools resethand [player] <dark_gray>- <white>reset the tool in hand"));
+                sender.sendMessage(msgComponent("help-reload"));
+                sender.sendMessage(msgComponent("help-resetall"));
+                sender.sendMessage(msgComponent("help-resethand"));
                 return true;
             }
             if (!sender.hasPermission("samplese.leveltools.admin")) {

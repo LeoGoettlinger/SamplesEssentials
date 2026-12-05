@@ -224,8 +224,8 @@ public final class InventoryAccessModule extends EssentialsModule implements Lis
             boolean ender = !inventory;
             if (args.length > 0 && (args[0].equalsIgnoreCase("help") || args[0].equals("?"))) {
                 viewer.sendMessage(msgComponent("help-header"));
-                viewer.sendMessage(Text.parse("<gray>/openinv [player] <dark_gray>- <white>view an inventory"));
-                viewer.sendMessage(Text.parse("<gray>/openender [player] <dark_gray>- <white>view an ender chest"));
+                viewer.sendMessage(msgComponent("help-openinv"));
+                viewer.sendMessage(msgComponent("help-openender"));
                 return true;
             }
             String identifier;

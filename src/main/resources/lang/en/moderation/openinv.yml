@@ -5,3 +5,5 @@ offline-readonly: "{prefix}<yellow>The view of <white>{player}</white> is read-o
 unknown-player: "{prefix}<red>You can't do that - player <white>{player}</white> was not found."
 usage: "{prefix}<red>Usage: /openinv [player] | /openender [player]"
 help-header: "{prefix}<gold>Inventory access:"
+help-openinv: "<gray>/openinv [player] <dark_gray>- <white>view an inventory"
+help-openender: "<gray>/openender [player] <dark_gray>- <white>view an ender chest"
