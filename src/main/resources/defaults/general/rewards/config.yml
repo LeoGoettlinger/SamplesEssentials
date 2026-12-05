@@ -2,6 +2,8 @@
 # Reward definitions live next to this file:
 #   daily-rewards.yml, playtime-rewards.yml
 playtime-ignore-afk: true
+# Idle minutes before playtime stops counting (only used when the above is true)
+afk-threshold-minutes: 5
 reminder-period: 1800
 reminder-sound: BLOCK_NOTE_BLOCK_PLING
 

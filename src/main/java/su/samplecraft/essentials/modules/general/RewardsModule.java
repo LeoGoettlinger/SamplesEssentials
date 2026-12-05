@@ -339,6 +339,11 @@ public final class RewardsModule extends EssentialsModule implements Listener {
             }
             long minutes = Math.max(0, (now - playerData.joinTime) / 60_000L);
             playerData.joinTime = now;
+            // AFK time should not count towards playtime goals.
+            if (cfgBool("playtime-ignore-afk", true)
+                    && player.getIdleDuration().toMinutes() >= cfgInt("afk-threshold-minutes", 5)) {
+                continue;
+            }
             playerData.playtimeMinutesToday += minutes;
             playerData.playtimeTotalMinutes += minutes;
             for (int i = 0; i < playtimeGoals.size(); i++) {

@@ -3,7 +3,6 @@ settings:
   gui-name: "&4Auction House&8"
   players-current-items: "&8Your Current Listings"
   cancelled-expired-items: "&8Canceled/Expired Listings"
-  category-page-opens-first: false
 
   sell-time: "2d"
   bid-time: "2m 30s"
