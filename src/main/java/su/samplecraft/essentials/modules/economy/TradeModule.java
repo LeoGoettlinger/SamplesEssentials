@@ -1,6 +1,7 @@
 package su.samplecraft.essentials.modules.economy;
 
 import net.kyori.adventure.text.Component;
+import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
