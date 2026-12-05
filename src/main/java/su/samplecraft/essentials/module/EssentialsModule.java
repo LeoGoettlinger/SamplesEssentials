@@ -293,16 +293,28 @@ public abstract class EssentialsModule {
         return plugin.getServer().getScheduler().runTaskLater(plugin, r, ticks);
     }
 
+    /**
+     * Repeating task that is cancelled automatically when the module is disabled.
+     * Every repeating task has to go through here (or cancel itself in an
+     * onDisableHook) - a reload that disables the module must not leave it ticking.
+     */
     protected BukkitTask syncRepeat(long delayTicks, long periodTicks, Runnable r) {
-        return plugin.getServer().getScheduler().runTaskTimer(plugin, r, delayTicks, periodTicks);
+        BukkitTask task = plugin.getServer().getScheduler()
+                .runTaskTimer(plugin, r, delayTicks, periodTicks);
+        tasks.add(task);
+        return task;
     }
 
     protected BukkitTask async(Runnable r) {
         return plugin.getServer().getScheduler().runTaskAsynchronously(plugin, r);
     }
 
+    /** Async twin of {@link #syncRepeat}, cancelled on disable as well. */
     protected BukkitTask asyncRepeat(long delayTicks, long periodTicks, Runnable r) {
-        return plugin.getServer().getScheduler().runTaskTimerAsynchronously(plugin, r, delayTicks, periodTicks);
+        BukkitTask task = plugin.getServer().getScheduler()
+                .runTaskTimerAsynchronously(plugin, r, delayTicks, periodTicks);
+        tasks.add(task);
+        return task;
     }
 
     protected void onDisableHook(Runnable r) {

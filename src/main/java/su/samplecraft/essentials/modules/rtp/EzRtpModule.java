@@ -294,7 +294,13 @@ public final class EzRtpModule extends EssentialsModule implements Listener {
         }
         long delay = Duration.between(now, next).getSeconds() * 20L;
         long finalPeriod = period;
-        syncLater(delay, () -> syncRepeat(finalPeriod, finalPeriod, () -> {
+        // A module disabled before the first midnight must not arm a timer that
+        // nobody cancels any more.
+        syncLater(delay, () -> {
+            if (!isEnabled()) {
+                return;
+            }
+            syncRepeat(finalPeriod, finalPeriod, () -> {
             if (weeklyReset) {
                 weekly.clear();
                 saveUsage();
@@ -304,7 +310,8 @@ public final class EzRtpModule extends EssentialsModule implements Listener {
                 saveUsage();
                 plugin.getLogger().info("[ezrtp] Daily RTP usage counts reset.");
             }
-        }));
+            });
+        });
     }
 
     /* ------------------------------------------------------------------ */

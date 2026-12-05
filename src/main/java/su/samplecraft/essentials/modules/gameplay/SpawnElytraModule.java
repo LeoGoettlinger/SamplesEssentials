@@ -48,7 +48,10 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
                 sender.sendMessage(plugin.getLang().component("players-only"));
                 return true;
             }
-            if (args.length > 0 && args[0].equalsIgnoreCase("visualize")) {
+            if (args.length > 1 && args[0].equalsIgnoreCase("visualize")
+                    && args[1].equalsIgnoreCase("stop")) {
+                stopVisualization(player);
+            } else if (args.length > 0 && args[0].equalsIgnoreCase("visualize")) {
                 visualize(player);
             } else if (args.length > 0 && args[0].equalsIgnoreCase("reload")) {
                 reloadConfig();
@@ -139,6 +142,7 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
         deactivate(event.getPlayer());
         // boost counters are per flight, not per player - never let them accumulate
         boostsUsed.remove(event.getPlayer().getUniqueId());
+        stopVisualization(event.getPlayer());
     }
 
     @EventHandler
@@ -251,6 +255,17 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
         }
     }
 
+    /** Running particle task per player, so re-running /spawnelytra visualize stops the old one. */
+    private final Map<UUID, org.bukkit.scheduler.BukkitTask> visualizations = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Cancels a running particle preview, e.g. on logout or /spawnelytra visualize stop. */
+    private void stopVisualization(Player player) {
+        org.bukkit.scheduler.BukkitTask task = visualizations.remove(player.getUniqueId());
+        if (task != null) {
+            task.cancel();
+        }
+    }
+
     private void visualize(Player player) {
         ConfigurationSection world = worldConfig(player);
         if (world == null) {
@@ -268,8 +283,16 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
         double z1 = area.getDouble("z", player.getLocation().getZ());
         double x2 = area.getDouble("x2", x1 + 50);
         double z2 = area.getDouble("z2", z1 + 50);
-        syncRepeat(0L, step, () -> {
+        org.bukkit.scheduler.BukkitTask previous = visualizations.remove(player.getUniqueId());
+        if (previous != null) {
+            previous.cancel();
+        }
+        org.bukkit.scheduler.BukkitTask task = syncRepeat(0L, step, () -> {
             if (!player.isOnline()) {
+                org.bukkit.scheduler.BukkitTask running = visualizations.remove(player.getUniqueId());
+                if (running != null) {
+                    running.cancel();
+                }
                 return;
             }
             for (double t = 0; t <= 1.0; t += 0.05) {
@@ -283,5 +306,6 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
                 }
             }
         });
+        visualizations.put(player.getUniqueId(), task);
     }
 }
