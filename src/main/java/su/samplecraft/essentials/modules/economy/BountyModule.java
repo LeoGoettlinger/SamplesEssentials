@@ -179,6 +179,7 @@ public final class BountyModule extends EssentialsModule implements Listener {
                 if (sender instanceof Player player) {
                     if (!player.hasPermission("samplese.bounty")) {
                         player.sendMessage(plugin.getLang().component("no-permission"));
+                        playGroupSound(player, "no-perm");
                         return true;
                     }
                     openGui(player, pages.getOrDefault(player.getUniqueId(), 0),
@@ -202,6 +203,7 @@ public final class BountyModule extends EssentialsModule implements Listener {
             }
             if (!player.hasPermission("samplese.bounty")) {
                 player.sendMessage(plugin.getLang().component("no-permission"));
+                playGroupSound(player, "no-perm");
                 return true;
             }
             if (args.length < 3) {
@@ -263,7 +265,7 @@ public final class BountyModule extends EssentialsModule implements Listener {
                 onlineTarget.sendActionBar(msgComponent("bounty-added-on-you",
                         "user", player.getName(), "amount", formatAmount(amount)));
             }
-            playSound(player, cfgString("sounds.bounty-added.sound", "ENTITY_PLAYER_LEVELUP"));
+            playGroupSound(player, "bounty-added");
             return true;
         }
 
@@ -371,7 +373,7 @@ public final class BountyModule extends EssentialsModule implements Listener {
                 // head click: no action, kept for parity with the original GUI
             }
         }
-        playSound(player, cfgString("sounds.gui-click.sound", "UI_BUTTON_CLICK"));
+        playGroupSound(player, "gui-click");
     }
 
     private final java.util.Set<UUID> pendingSearch = new java.util.HashSet<>();
@@ -414,7 +416,14 @@ public final class BountyModule extends EssentialsModule implements Listener {
         }
         killer.sendMessage(msgComponent("claimed", "victim", victim.getName(), "amount", formatAmount(claimed)));
         killer.sendActionBar(msgComponent("claimed", "victim", victim.getName(), "amount", formatAmount(claimed)));
-        playSound(killer, cfgString("sounds.bounty-added.sound", "ENTITY_PLAYER_LEVELUP"));
+        playGroupSound(killer, "bounty-added");
+    }
+
+    /** Plays a configured sound only when its {@code enabled} flag allows it. */
+    private void playGroupSound(Player player, String group) {
+        if (cfgBool("sounds." + group + ".enabled", true)) {
+            playSound(player, cfgString("sounds." + group + ".sound", ""));
+        }
     }
 
     private void playSound(Player player, String name) {
