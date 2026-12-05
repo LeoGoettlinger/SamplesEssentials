@@ -77,12 +77,20 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
             return false;
         }
         Location location = player.getLocation();
+        // "auto" means the world spawn decides; the shipped config also carries
+        // explicit 0/64/0 coordinates, so the mode has to be honoured - asking for
+        // the coordinates with a spawn fallback silently centres the area on 0/0.
+        boolean autoCentre = "auto".equalsIgnoreCase(area.getString("mode", "auto"));
         if ("circular".equalsIgnoreCase(area.getString("area_type", "circular"))
-                && area.getDouble("x2", 0) == 0 && area.getDouble("y2", 0) == 0 && area.getDouble("z2", 0) == 0) {
-            Location center = new Location(player.getWorld(),
-                    area.getDouble("x", player.getWorld().getSpawnLocation().getX()),
-                    area.getDouble("y", player.getWorld().getSpawnLocation().getY()),
-                    area.getDouble("z", player.getWorld().getSpawnLocation().getZ()));
+                && (autoCentre || (area.getDouble("x2", 0) == 0 && area.getDouble("y2", 0) == 0
+                        && area.getDouble("z2", 0) == 0))) {
+            Location spawn = player.getWorld().getSpawnLocation();
+            Location center = autoCentre
+                    ? spawn
+                    : new Location(player.getWorld(),
+                            area.getDouble("x", spawn.getX()),
+                            area.getDouble("y", spawn.getY()),
+                            area.getDouble("z", spawn.getZ()));
             double radius = world.getDouble("radius", 100);
             return center.distanceSquared(location) <= radius * radius;
         }
