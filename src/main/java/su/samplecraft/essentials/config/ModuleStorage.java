@@ -31,19 +31,38 @@ public final class ModuleStorage {
     }
 
     public void save() {
+        write(serialise());
+    }
+
+    /**
+     * Serialises now and writes the result on the async watchdog thread.
+     * The YAML tree is a plain HashMap, so iterating it while the main thread
+     * calls {@code set()} throws ConcurrentModificationException - the snapshot
+     * has to happen here, on the calling (main) thread, and only the disk write
+     * may be async.
+     */
+    public void saveLater() {
+        String snapshot = serialise();
+        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> write(snapshot));
+    }
+
+    private String serialise() {
+        return cfg.saveToString();
+    }
+
+    private void write(String contents) {
         try {
             File parent = file.getParentFile();
             if (parent != null && !parent.isDirectory()) {
                 parent.mkdirs();
             }
-            cfg.save(file);
+            try (java.io.Writer writer = new java.io.OutputStreamWriter(
+                    new java.io.FileOutputStream(file), java.nio.charset.StandardCharsets.UTF_8)) {
+                writer.write(contents);
+            }
         } catch (IOException e) {
             plugin.getLogger().warning("Could not save " + file.getName() + ": " + e.getMessage());
         }
-    }
-
-    public void saveLater() {
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, this::save);
     }
 
     public void reload() {

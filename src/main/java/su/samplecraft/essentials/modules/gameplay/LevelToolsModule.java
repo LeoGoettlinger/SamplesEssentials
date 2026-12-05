@@ -593,7 +593,8 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
      * block counts as natural again and could be farmed for XP after a reboot.
      */
     private final java.util.Set<org.bukkit.Location> placedBlocks = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private boolean placedDirty;
+    // written from the main thread, read by the async save task
+    private volatile boolean placedDirty;
 
     @EventHandler(ignoreCancelled = true)
     public void onPlace(org.bukkit.event.block.BlockPlaceEvent event) {
