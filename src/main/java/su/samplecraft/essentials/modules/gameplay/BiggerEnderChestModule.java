@@ -178,14 +178,28 @@ public final class BiggerEnderChestModule extends EssentialsModule implements Li
     /* inventory management (original EnderChestManager)                   */
     /* ------------------------------------------------------------------ */
 
+    /**
+     * Size ladder from the config: every entry is {@code <permission node>: <size>}.
+     * The biggest size the player qualifies for wins, so the nodes stay independent
+     * of each other instead of being hardcoded in descending order here.
+     */
     private int sizeFor(Player player) {
-        if (player.hasPermission("enderchest.slot.54")) {
-            return 54;
+        int size = Math.max(VANILLA_SIZE, config().getInt("enderchest.default-size", VANILLA_SIZE));
+        // Permission nodes contain dots, and Bukkit treats "." as a path separator, so
+        // "slots.enderchest.slot.54" arrives as nested sections rather than one key.
+        // Walking the deep keys and stripping the prefix works either way.
+        String prefix = "slots.";
+        for (String key : config().getKeys(true)) {
+            if (!key.startsWith(prefix) || !config().isInt(key)) {
+                continue;
+            }
+            int candidate = config().getInt(key);
+            String node = key.substring(prefix.length());
+            if (candidate > size && candidate <= 54 && player.hasPermission(node)) {
+                size = candidate;
+            }
         }
-        if (player.hasPermission("enderchest.slot.45")) {
-            return 45;
-        }
-        return player.hasPermission("enderchest.slot.36") ? 36 : VANILLA_SIZE;
+        return size;
     }
 
     private void open(Player viewer, UUID targetId) {
