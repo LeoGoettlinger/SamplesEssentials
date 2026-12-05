@@ -12,6 +12,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
@@ -377,6 +378,105 @@ public final class BiggerEnderChestModule extends EssentialsModule implements Li
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        cooldowns.remove(event.getPlayer().getUniqueId());
+        UUID uuid = event.getPlayer().getUniqueId();
+        cooldowns.remove(uuid);
+        // The vanilla ender chest keeps slots 0-26 in the player file, but slots
+        // 27+ only exist in this module's storage - flush them on the way out.
+        cacheIntoStorage(uuid, event.getPlayer());
+    }
+
+    /**
+     * An admin can fill an offline player's chest; those items sit in storage while
+     * the player is gone. Moving them into the live vanilla chest on join is the only
+     * thing that keeps them - otherwise the first close of the chest mirrors the
+     * (empty) vanilla slots back over storage and the items are gone.
+     */
+    /**
+     * Persists the slots the vanilla ender chest cannot hold. Slots 0-26 are the
+     * player's own and are saved by the server; 27+ only exist here.
+     */
+    private void cacheIntoStorage(UUID targetId, Player online) {
+        Inventory cached = openInventories.get(targetId);
+        if (cached == null) {
+            return;
+        }
+        boolean dirty = false;
+        for (int slot = VANILLA_SIZE; slot < cached.getSize(); slot++) {
+            ItemStack item = cached.getItem(slot);
+            String path = "chests." + targetId + "." + slot;
+            if (item == null || item.getType().isAir()) {
+                if (storage.yaml().get(path) != null) {
+                    storage.yaml().set(path, null);
+                    dirty = true;
+                }
+            } else {
+                storage.yaml().set(path, java.util.Base64.getEncoder().encodeToString(item.serializeAsBytes()));
+                dirty = true;
+            }
+        }
+        if (dirty) {
+            storage.yaml().set("sizes." + targetId, cached.getSize());
+            storage.saveLater();
+        }
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        UUID uuid = event.getPlayer().getUniqueId();
+        ConfigurationSection section = storage.yaml().getConfigurationSection("chests." + uuid);
+        if (section == null) {
+            return;
+        }
+        Player player = event.getPlayer();
+        ItemStack[] vanilla = player.getEnderChest().getContents();
+        boolean moved = false;
+        boolean cleared = false;
+        for (int slot = 0; slot < VANILLA_SIZE; slot++) {
+            String data = section.getString(String.valueOf(slot));
+            if (data == null) {
+                continue;
+            }
+            ItemStack item;
+            try {
+                item = ItemStack.deserializeBytes(java.util.Base64.getDecoder().decode(data));
+            } catch (Exception ignored) {
+                // corrupted entry - drop it so it cannot resurrect as a duplicate
+                storage.yaml().set("chests." + uuid + "." + slot, null);
+                cleared = true;
+                continue;
+            }
+            if (item == null || item.getType().isAir()) {
+                continue;
+            }
+            if (slot < vanilla.length && (vanilla[slot] == null || vanilla[slot].getType().isAir())) {
+                vanilla[slot] = item;
+                moved = true;
+            } else {
+                // The slot is taken - try any other free vanilla slot before giving up,
+                // so an admin deposit is never lost to a collision.
+                int free = -1;
+                for (int i = 0; i < Math.min(VANILLA_SIZE, vanilla.length); i++) {
+                    if (vanilla[i] == null || vanilla[i].getType().isAir()) {
+                        free = i;
+                        break;
+                    }
+                }
+                if (free >= 0) {
+                    vanilla[free] = item;
+                    moved = true;
+                } else {
+                    continue; // chest full - leave the entry in storage
+                }
+            }
+            // The value now lives in the player file; leaving it here would duplicate it.
+            storage.yaml().set("chests." + uuid + "." + slot, null);
+            cleared = true;
+        }
+        if (moved) {
+            player.getEnderChest().setContents(vanilla);
+        }
+        if (cleared) {
+            storage.saveLater();
+        }
     }
 }
