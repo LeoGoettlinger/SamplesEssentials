@@ -159,7 +159,12 @@ public final class BountyModule extends EssentialsModule implements Listener {
                 break;
             }
         }
-        return Double.parseDouble(numberPart.trim()) * multiplier;
+        double parsed = Double.parseDouble(numberPart.trim()) * multiplier;
+        // "NaN" and "Infinity" parse fine and pass every range check, so reject them here.
+        if (Double.isNaN(parsed) || Double.isInfinite(parsed) || parsed <= 0) {
+            throw new NumberFormatException("not a usable amount: " + input);
+        }
+        return parsed;
     }
 
     /* ------------------------------------------------------------------ */

@@ -254,6 +254,10 @@ public final class AuctionModule extends EssentialsModule implements Listener {
             player.sendMessage(msgComponent("damaged-item"));
             return;
         }
+        if (Double.isNaN(price) || Double.isInfinite(price)) {
+            player.sendMessage(msgComponent("invalid-price"));
+            return;
+        }
         double min = cfgDouble(type == Type.SELL ? "settings.minimum-sell-price" : "settings.minimum-bid-price", 10);
         double max = cfgDouble(type == Type.SELL ? "settings.max-sell-price" : "settings.max-bid-price", 1_000_000);
         if (price < min) {
@@ -689,11 +693,12 @@ public final class AuctionModule extends EssentialsModule implements Listener {
                         player.sendMessage(msgComponent("usage"));
                         return true;
                     }
-                    try {
-                        createListing(player, type, Double.parseDouble(args[1]));
-                    } catch (NumberFormatException e) {
+                    Double price = Money.parse(args[1]);
+                    if (price == null) {
                         player.sendMessage(msgComponent("invalid-price"));
+                        return true;
                     }
+                    createListing(player, type, price);
                 }
                 case "view", "browse" -> openBrowse(player, args.length > 1 && args[1].equalsIgnoreCase("bid")
                         ? Type.BID : Type.SELL, 0);

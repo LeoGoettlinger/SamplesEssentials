@@ -18,6 +18,37 @@ public final class Money {
     }
 
     /**
+     * Parses a user-typed amount, rejecting anything that is not a finite positive number.
+     *
+     * <p>{@link Double#parseDouble} happily accepts {@code NaN} and {@code Infinity}.
+     * Both slip through ordinary range checks - {@code NaN < min} and {@code NaN > max}
+     * are both false - and then poison every balance they touch. This is the single
+     * place that decides what a legal amount looks like.</p>
+     *
+     * @return the amount, or {@code null} when the input is not a usable amount
+     */
+    public static Double parse(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        double value;
+        try {
+            value = Double.parseDouble(raw.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        if (Double.isNaN(value) || Double.isInfinite(value) || value <= 0) {
+            return null;
+        }
+        return value;
+    }
+
+    /** Rounds a parsed amount to two decimals, the precision every economy uses. */
+    public static double round(double value) {
+        return Math.round(value * 100.0) / 100.0;
+    }
+
+    /**
      * Withdraws the amount and reports whether it really happened.
      *
      * @return true when the money was taken; false when the caller must abort

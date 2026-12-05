@@ -537,7 +537,11 @@ public final class OrdersModule extends EssentialsModule {
                     if (args.length >= 4) {
                         try {
                             int amount = Integer.parseInt(args[2]);
-                            double price = Double.parseDouble(args[3]);
+                            Double price = Money.parse(args[3]);
+                            if (price == null) {
+                                player.sendMessage(msgComponent("create-usage"));
+                                return true;
+                            }
                             createOrder(player, player.getInventory().getItemInMainHand(), amount, price);
                         } catch (NumberFormatException e) {
                             player.sendMessage(msgComponent("create-usage"));

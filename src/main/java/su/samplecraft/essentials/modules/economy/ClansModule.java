@@ -943,17 +943,12 @@ public final class ClansModule extends EssentialsModule implements Listener {
                         "/clan " + (deposit ? "deposit" : "withdraw") + " <amount>");
                 return;
             }
-            double amount;
-            try {
-                amount = Double.parseDouble(args[1]);
-            } catch (NumberFormatException e) {
+            Double parsedAmount = Money.parse(args[1]);
+            if (parsedAmount == null) {
                 reply(player, "eco-invalid-number");
                 return;
             }
-            if (amount <= 0) {
-                reply(player, "eco-invalid-number");
-                return;
-            }
+            double amount = parsedAmount;
             if (deposit) {
                 var economy = economy();
                 if (economy != null && economy.getBalance(player) < amount) {
