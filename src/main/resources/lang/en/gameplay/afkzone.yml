@@ -12,6 +12,7 @@ zone:
   deleted: "&eYou deleted the zone &6%name%&e!"
   not-found: "&cCan't find a zone named &6%name%&c!"
   already-exists: "&cA zone named &6%name% &calready exists!"
+  invalid-name: "&cZone names may only contain letters, numbers, _ and -!"
   ip-limit: "&cYou can't have any more accounts in this zone from your IP address."
   redefined: "&eYou redefined the zone &6%name%&e!"
 teleport:

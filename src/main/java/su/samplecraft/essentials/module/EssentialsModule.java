@@ -224,6 +224,23 @@ public abstract class EssentialsModule {
         this.config = YamlConfiguration.loadConfiguration(getConfigFile());
     }
 
+    /**
+     * Turns user input into something safe to use as a file name. Players type
+     * area/zone/build names, and a raw {@code ../../other} in {@code new File(folder, name)}
+     * escapes the module folder entirely.
+     *
+     * @return a sanitised name, or {@code null} when nothing usable is left
+     */
+    protected static String safeFileName(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String cleaned = raw.trim().toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^a-z0-9_-]", "_")
+                .replaceAll("^[_.]+", "");
+        return cleaned.isEmpty() ? null : cleaned;
+    }
+
     protected boolean cfgBool(String path, boolean def) {
         return config.getBoolean(path, def);
     }

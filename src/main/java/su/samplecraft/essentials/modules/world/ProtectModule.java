@@ -177,7 +177,8 @@ public final class ProtectModule extends EssentialsModule implements Listener {
     }
 
     private File areaFile(String name) {
-        return new File(areasFolder(), name.toLowerCase(Locale.ROOT) + ".yml");
+        String safe = safeFileName(name);
+        return new File(areasFolder(), (safe == null ? "invalid" : safe) + ".yml");
     }
 
     private void loadAreas() {
@@ -562,7 +563,12 @@ public final class ProtectModule extends EssentialsModule implements Listener {
                 reply(sender, "usage", "usage", "/area create <name>");
                 return;
             }
-            String name = args[1];
+            // the name becomes "areas/<name>.yml"; sanitise before it reaches a path
+            String name = safeFileName(args[1]);
+            if (name == null) {
+                reply(sender, "invalid-name", "name", args[1]);
+                return;
+            }
             if (areaNamed(name) != null) {
                 reply(sender, "already-exists", "area", name);
                 return;

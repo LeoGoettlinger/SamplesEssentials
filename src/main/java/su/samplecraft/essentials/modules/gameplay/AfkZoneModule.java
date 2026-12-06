@@ -754,6 +754,13 @@ public final class AfkZoneModule extends EssentialsModule implements Listener {
         }
 
         private void create(Player player, String name) {
+            // a zone name becomes "zones/<name>.yml" - never let it escape the folder
+            String safe = safeFileName(name);
+            if (safe == null) {
+                sendLang(player, "zone.invalid-name", "%name%", name);
+                return;
+            }
+            name = safe;
             if (zones.containsKey(name)) {
                 sendLang(player, "zone.already-exists", "%name%", name);
                 return;
