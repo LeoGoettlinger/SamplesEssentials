@@ -185,7 +185,23 @@ public final class GravesModule extends EssentialsModule implements Listener {
         if (!player.hasPermission("samplese.graves") || !worldEnabled(player.getWorld().getName())) {
             return;
         }
+        // On current Paper getDrops() already contains armour and the off-hand item:
+        // vanilla captures every equipment slot into the drop list. Older versions did
+        // not, which is why GravesX guarded its equipment map with
+        // grave.getInventory().contains(...). The same guard is used here - only add
+        // what is genuinely missing, never a second copy of what is already listed.
         List<ItemStack> drops = new ArrayList<>(event.getDrops());
+        if (cfgBool("grave.capture-equipment", true)) {
+            for (ItemStack armour : player.getInventory().getArmorContents()) {
+                if (armour != null && armour.getType() != Material.AIR && !drops.contains(armour)) {
+                    drops.add(armour);
+                }
+            }
+            ItemStack offHand = player.getInventory().getItemInOffHand();
+            if (offHand != null && offHand.getType() != Material.AIR && !drops.contains(offHand)) {
+                drops.add(offHand);
+            }
+        }
         if (drops.isEmpty()) {
             return;
         }
@@ -214,7 +230,10 @@ public final class GravesModule extends EssentialsModule implements Listener {
             int max = cfgInt("grave.max", 18);
             List<GraveRecord> owned = ownedGraves(player.getUniqueId());
             while (owned.size() > max) {
-                removeGrave(owned.get(0), false);
+                // GravesX#removeOldestGrave drops the contents (drop.timeout, default
+                // true) before deleting the grave. Removing it silently destroyed a
+                // full inventory every time a player died often enough.
+                removeGrave(owned.get(0), true);
                 owned = ownedGraves(player.getUniqueId());
             }
         }
@@ -461,10 +480,49 @@ public final class GravesModule extends EssentialsModule implements Listener {
     }
 
     private void giveItems(Player player, List<ItemStack> items) {
-        Map<Integer, ItemStack> leftover = player.getInventory().addItem(items.toArray(new ItemStack[0]));
+        // Armour goes back into its slot when that slot is free, so the player is not
+        // left holding a chestplate they have to re-equip by hand. Anything that does
+        // not fit anywhere is dropped at their feet, never deleted.
+        List<ItemStack> rest = new ArrayList<>();
+        for (ItemStack item : items) {
+            org.bukkit.inventory.EquipmentSlot slot = armourSlotFor(item);
+            if (slot != null) {
+                ItemStack current = player.getInventory().getItem(slot);
+                if (current != null && current.getType() != Material.AIR) {
+                    rest.add(item);
+                    continue;
+                }
+                player.getInventory().setItem(slot, item);
+                continue;
+            }
+            rest.add(item);
+        }
+        Map<Integer, ItemStack> leftover = player.getInventory().addItem(rest.toArray(new ItemStack[0]));
         for (ItemStack item : leftover.values()) {
             player.getWorld().dropItemNaturally(player.getLocation(), item);
         }
+    }
+
+    /** The armour slot an item belongs in, or null when it is not armour. */
+    private org.bukkit.inventory.EquipmentSlot armourSlotFor(ItemStack item) {
+        if (item == null) {
+            return null;
+        }
+        String type = item.getType().name();
+        if (type.endsWith("_HELMET") || type.equals("TURTLE_HELMET") || type.equals("CARVED_PUMPKIN")
+                || type.endsWith("_SKULL") || type.endsWith("_HEAD")) {
+            return org.bukkit.inventory.EquipmentSlot.HEAD;
+        }
+        if (type.endsWith("_CHESTPLATE") || type.equals("ELYTRA")) {
+            return org.bukkit.inventory.EquipmentSlot.CHEST;
+        }
+        if (type.endsWith("_LEGGINGS")) {
+            return org.bukkit.inventory.EquipmentSlot.LEGS;
+        }
+        if (type.endsWith("_BOOTS")) {
+            return org.bukkit.inventory.EquipmentSlot.FEET;
+        }
+        return null;
     }
 
     private void removeGrave(GraveRecord record, boolean dropItems) {
@@ -477,8 +535,11 @@ public final class GravesModule extends EssentialsModule implements Listener {
                 block.setType(Material.AIR, false);
             }
         }
+        // Always take the inventory out of the map. It used to be left behind when
+        // dropItems was false, so every replaced or limit-trimmed grave leaked a full
+        // item list in memory and kept re-writing it into inventories.yml.
+        List<ItemStack> items = inventories.remove(record.id());
         if (dropItems) {
-            List<ItemStack> items = inventories.remove(record.id());
             if (items != null && world != null) {
                 for (ItemStack item : items) {
                     world.dropItemNaturally(new Location(world, record.x() + 0.5, record.y() + 0.5, record.z() + 0.5), item);
