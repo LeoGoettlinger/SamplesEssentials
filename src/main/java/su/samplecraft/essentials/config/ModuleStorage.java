@@ -50,7 +50,14 @@ public final class ModuleStorage {
     public void saveLater() {
         long seq = snapshotSeq.incrementAndGet();
         String snapshot = serialise();
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> write(seq, snapshot));
+        try {
+            plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> write(seq, snapshot));
+        } catch (IllegalStateException schedulerGone) {
+            // Server shutdown disables the scheduler before plugins are disabled, so
+            // every saveLater() during onDisable would otherwise be dropped silently.
+            // Writing inline is slower but keeps the data.
+            write(seq, snapshot);
+        }
     }
 
     private String serialise() {

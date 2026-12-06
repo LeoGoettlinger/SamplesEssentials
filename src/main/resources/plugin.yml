@@ -566,6 +566,9 @@ permissions:
   samplese.lagfixer.trash:
     description: Use /trash
     default: true
+  samplese.lagfixer.trash.bypass:
+    description: Drop items even where forced_trash is active
+    default: op
   samplese.jobs:
     description: Use jobs
     default: true

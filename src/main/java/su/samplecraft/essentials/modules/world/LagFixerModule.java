@@ -74,6 +74,9 @@ public final class LagFixerModule extends EssentialsModule implements Listener {
     private final Map<UUID, Long> elytraCooldown = new HashMap<>();
     private final Map<UUID, Long> riptideCooldown = new HashMap<>();
     private long lastTrashCleanup = System.currentTimeMillis();
+    /** Shared trash can when {@code TrashDisposal.values.global} is true. */
+    private Inventory globalTrash;
+
     /** One monitored world's counters. */
     private record WorldStats(String name, int entities, int chunks, int players) {
     }
@@ -91,6 +94,8 @@ public final class LagFixerModule extends EssentialsModule implements Listener {
         ensurePermission("samplese.lagfixer", "Use /lagfixer", PermissionDefault.OP);
         ensurePermission("samplese.lagfixer.alerts", "Receive redstone alerts", PermissionDefault.OP);
         ensurePermission("samplese.lagfixer.trash", "Use /trash", PermissionDefault.TRUE);
+        ensurePermission("samplese.lagfixer.trash.bypass", "Drop items where forced_trash is active",
+                PermissionDefault.OP);
         ensureDefaultFile("config.yml");
         for (String module : List.of("EntityLimiter", "RedstoneLimiter", "InstantLeafDecay",
                 "TrashDisposal", "AbilityLimiter")) {
@@ -462,15 +467,29 @@ public final class LagFixerModule extends EssentialsModule implements Listener {
             reply(player, "trash-disabled");
             return;
         }
-        Inventory inventory = trashInventories.computeIfAbsent(player.getUniqueId(), uuid ->
-                plugin.getServer().createInventory(null, 36,
-                        Text.parse(msg("trash-title", "player", player.getName()))));
+        Inventory inventory;
+        if (moduleFile("TrashDisposal").getBoolean("TrashDisposal.values.global", false)) {
+            // one shared can for the whole server
+            if (globalTrash == null) {
+                globalTrash = plugin.getServer().createInventory(null, 36,
+                        Text.parse(msg("trash-title", "player", player.getName())));
+            }
+            inventory = globalTrash;
+        } else {
+            inventory = trashInventories.computeIfAbsent(player.getUniqueId(), uuid ->
+                    plugin.getServer().createInventory(null, 36,
+                            Text.parse(msg("trash-title", "player", player.getName()))));
+        }
         player.openInventory(inventory);
     }
 
     private void clearTrash() {
         trashInventories.values().forEach(Inventory::clear);
         trashInventories.clear();
+        if (globalTrash != null) {
+            globalTrash.clear();
+            globalTrash = null;
+        }
     }
 
     @EventHandler
@@ -481,12 +500,12 @@ public final class LagFixerModule extends EssentialsModule implements Listener {
         if (!event.getInventory().equals(trashInventories.get(player.getUniqueId()))) {
             return;
         }
-        if (event.getRawSlot() >= event.getInventory().getSize()) {
-            // allow shift-clicking items in, but never take them back out
-            if (moduleFile("TrashDisposal").getBoolean("TrashDisposal.values.store_items", true)) {
-                return;
-            }
-            event.setCancelled(true);
+        // The trash can is a normal container: taking items out is always allowed.
+        // store_items only decides whether the contents survive closing the GUI.
+        // Clicks in the player's own inventory stay untouched - the previous
+        // condition cancelled them and made shift-clicking items in impossible.
+        if (event.getRawSlot() < event.getInventory().getSize()) {
+            return;
         }
     }
 
@@ -495,11 +514,16 @@ public final class LagFixerModule extends EssentialsModule implements Listener {
         if (!(event.getPlayer() instanceof Player player)) {
             return;
         }
+        boolean store = moduleFile("TrashDisposal").getBoolean("TrashDisposal.values.store_items", true);
+        if (globalTrash != null && event.getInventory().equals(globalTrash)) {
+            // a shared can is always kept in memory (the original forces this too)
+            return;
+        }
         Inventory inventory = trashInventories.get(player.getUniqueId());
         if (inventory == null || !event.getInventory().equals(inventory)) {
             return;
         }
-        if (!moduleFile("TrashDisposal").getBoolean("TrashDisposal.values.store_items", true)) {
+        if (!store) {
             inventory.clear();
             trashInventories.remove(player.getUniqueId());
         }
@@ -731,5 +755,27 @@ public final class LagFixerModule extends EssentialsModule implements Listener {
         }
         elytraCooldown.remove(id);
         riptideCooldown.remove(id);
+    }
+
+    /**
+     * {@code TrashDisposal.values.forced_trash}: in the worlds listed under
+     * TrashDisposal.worlds players must use /trash instead of dropping items.
+     */
+    @EventHandler
+    public void onItemDrop(org.bukkit.event.player.PlayerDropItemEvent event) {
+        if (!enabled("TrashDisposal")) {
+            return;
+        }
+        if (!moduleFile("TrashDisposal").getBoolean("TrashDisposal.values.forced_trash", false)) {
+            return;
+        }
+        if (!applies("TrashDisposal", event.getPlayer().getWorld())) {
+            return;
+        }
+        if (event.getPlayer().hasPermission("samplese.lagfixer.trash.bypass")) {
+            return;
+        }
+        event.setCancelled(true);
+        reply(event.getPlayer(), "trash-disabled-drop");
     }
 }

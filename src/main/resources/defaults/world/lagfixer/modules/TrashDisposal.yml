@@ -19,9 +19,9 @@ TrashDisposal:
       # How often to clean (in seconds)
       interval: 60
     
-    # Send trashed items to WorldCleaner's Abyss instead of deleting them
-    # Items abandoned by rich players can be useful to the poorer ones
-    # If store_items or cleanup is false, this is automatically forced to false
+    # Send trashed items to WorldCleaner's Abyss instead of deleting them.
+    # NOT PORTED: the WorldCleaner module does not exist in this build, so this
+    # switch has no effect. Kept so an existing LagFixer config still loads.
     abyss_integration: false
     
     # Prevent item dropping in worlds listed above
