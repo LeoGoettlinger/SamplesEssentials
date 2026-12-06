@@ -537,6 +537,13 @@ public final class OrdersModule extends EssentialsModule {
                     if (args.length >= 4) {
                         try {
                             int amount = Integer.parseInt(args[2]);
+                            // A negative or zero amount makes total = price * amount
+                            // negative - has() would pass and Money.take() treats it as
+                            // nothing to pay, so the order existed for free.
+                            if (amount <= 0) {
+                                player.sendMessage(msgComponent("create-usage"));
+                                return true;
+                            }
                             Double price = Money.parse(args[3]);
                             if (price == null) {
                                 player.sendMessage(msgComponent("create-usage"));

@@ -347,7 +347,8 @@ public final class ClansModule extends EssentialsModule implements Listener {
     }
 
     private boolean charge(Player player, double amount) {
-        if (amount <= 0) {
+        // A NaN from a broken config would pass "amount <= 0" and be handed to Vault.
+        if (Double.isNaN(amount) || Double.isInfinite(amount) || amount <= 0) {
             return true;
         }
         var economy = economy();
@@ -366,7 +367,7 @@ public final class ClansModule extends EssentialsModule implements Listener {
     }
 
     private void pay(Player player, double amount) {
-        if (amount <= 0) {
+        if (Double.isNaN(amount) || Double.isInfinite(amount) || amount <= 0) {
             return;
         }
         var economy = economy();
@@ -386,7 +387,9 @@ public final class ClansModule extends EssentialsModule implements Listener {
     }
 
     private void addXp(Clan clan, double amount) {
-        if (amount <= 0 || clan == null) {
+        // NaN fails "amount <= 0" (every comparison with NaN is false) and would be
+        // stored as the clan's XP, freezing the clan at its level forever.
+        if (clan == null || Double.isNaN(amount) || Double.isInfinite(amount) || amount <= 0) {
             return;
         }
         clan.xp += amount;
@@ -436,7 +439,7 @@ public final class ClansModule extends EssentialsModule implements Listener {
     private void collectUpkeep() {
         double cost = cfgDouble("upkeep-cost", 0);
         int hours = Math.max(1, cfgInt("upkeep-interval-hours", 24));
-        if (cost <= 0) {
+        if (Double.isNaN(cost) || Double.isInfinite(cost) || cost <= 0) {
             return;
         }
         boolean penalty = cfgBool("upkeep-penalty-level-drop", true);
