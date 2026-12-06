@@ -26,169 +26,33 @@ Daemon will be stopped at the end of the build
 /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/general/RewardsModule.java:363: warning: [removal] valueOf(@org.jetbrains.annotations.NotNull String) in Sound has been deprecated and marked for removal
             player.playSound(player.getLocation(), org.bukkit.Sound.valueOf(raw.toUpperCase(Locale.ROOT)), 1f, 1f);
                                                                    ^
-/home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/general/RewardsModule.java:446: error: cannot find symbol
-                .plainText().serialize(inventory.title()));
-                                                ^
-  symbol:   method title()
-  location: variable inventory of type Inventory
-/home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/world/HomesModule.java:302: error: cannot find symbol
-                .plainText().serialize(inventory.title()));
-                                                ^
-  symbol:   method title()
-  location: variable inventory of type Inventory
-/home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/world/HomesModule.java:335: error: cannot find symbol
-                .plainText().serialize(inventory.title()));
-                                                ^
-  symbol:   method title()
-  location: variable inventory of type Inventory
-/home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/economy/TradeModule.java:104: error: cannot find symbol
-                    .plainText().serialize(this.inventory.title()));
-                                                         ^
-  symbol:   method title()
-  location: variable inventory of type Inventory
 /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/economy/AuctionModule.java:436: warning: [removal] valueOf(@org.jetbrains.annotations.NotNull String) in Sound has been deprecated and marked for removal
             player.playSound(player.getLocation(), org.bukkit.Sound.valueOf(raw.toUpperCase(Locale.ROOT)), 1f, 1f);
                                                                    ^
-/home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/economy/AuctionModule.java:487: error: cannot find symbol
-                .plainText().serialize(inventory.title()));
-                                                ^
-  symbol:   method title()
-  location: variable inventory of type Inventory
-/home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/economy/AuctionModule.java:548: error: cannot find symbol
-                .plainText().serialize(inventory.title()));
-                                                ^
-  symbol:   method title()
-  location: variable inventory of type Inventory
-/home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/economy/AuctionModule.java:585: error: cannot find symbol
-                .plainText().serialize(inventory.title()));
-                                                ^
-  symbol:   method title()
-  location: variable inventory of type Inventory
-/home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/economy/BountyModule.java:315: error: cannot find symbol
-                .plainText().serialize(inventory.title()));
-                                                ^
-  symbol:   method title()
-  location: variable inventory of type Inventory
-/home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/economy/BountyModule.java:445: warning: [removal] valueOf(@org.jetbrains.annotations.NotNull String) in Sound has been deprecated and marked for removal
+/home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/economy/BountyModule.java:444: warning: [removal] valueOf(@org.jetbrains.annotations.NotNull String) in Sound has been deprecated and marked for removal
             player.playSound(player.getLocation(), org.bukkit.Sound.valueOf(name.toUpperCase(Locale.ROOT)), 1f, 1f);
                                                                    ^
 /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/gameplay/LevelToolsModule.java:532: warning: [removal] valueOf(@org.jetbrains.annotations.NotNull String) in Sound has been deprecated and marked for removal
             player.playSound(player.getLocation(), org.bukkit.Sound.valueOf(sound.toUpperCase(Locale.ROOT)),
                                                                    ^
-/home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/gameplay/GravesModule.java:423: error: cannot find symbol
-                .plainText().serialize(inventory.title()));
-                                                ^
-  symbol:   method title()
-  location: variable inventory of type Inventory
-/home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/gameplay/BiggerEnderChestModule.java:213: error: cannot find symbol
-                    .plainText().serialize(inventory.title()));
-                                                    ^
-  symbol:   method title()
-  location: variable inventory of type Inventory
-/home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/gameplay/BiggerEnderChestModule.java:281: error: cannot find symbol
-                .plainText().serialize(inventory.title()));
-                                                ^
-  symbol:   method title()
-  location: variable inventory of type Inventory
 Note: Some input files use or override a deprecated API.
 Note: Recompile with -Xlint:deprecation for details.
-11 errors
 7 warnings
 
-> Task :compileJava FAILED
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1796564802012.json
+> Task :processResources
+> Task :classes
+> Task :jar
+> Task :assemble
+> Task :compileTestJava NO-SOURCE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+> Task :test NO-SOURCE
+> Task :check UP-TO-DATE
+> Task :build
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1796564935969.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/SamplesEssentials/SamplesEssentials/build/reports/problems/problems-report.html
 
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':compileJava'.
-> Compilation failed; see the compiler output below.
-  Note: Recompile with -Xlint:deprecation for details.
-  Note: Some input files use or override a deprecated API.
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/moderation/PvPModule.java:435: warning: [removal] CHORUS_FRUIT in TeleportCause has been deprecated and marked for removal
-          if (cause == PlayerTeleportEvent.TeleportCause.CHORUS_FRUIT
-                                                        ^
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/moderation/PvPModule.java:440: warning: [removal] CHORUS_FRUIT in TeleportCause has been deprecated and marked for removal
-                  || cause == PlayerTeleportEvent.TeleportCause.CHORUS_FRUIT
-                                                               ^
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/social/FriendsModule.java:188: warning: [removal] valueOf(@org.jetbrains.annotations.NotNull String) in Sound has been deprecated and marked for removal
-              player.playSound(player.getLocation(), Sound.valueOf(name.toUpperCase(Locale.ROOT)), 1f, 1f);
-                                                          ^
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/general/RewardsModule.java:363: warning: [removal] valueOf(@org.jetbrains.annotations.NotNull String) in Sound has been deprecated and marked for removal
-              player.playSound(player.getLocation(), org.bukkit.Sound.valueOf(raw.toUpperCase(Locale.ROOT)), 1f, 1f);
-                                                                     ^
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/economy/AuctionModule.java:436: warning: [removal] valueOf(@org.jetbrains.annotations.NotNull String) in Sound has been deprecated and marked for removal
-              player.playSound(player.getLocation(), org.bukkit.Sound.valueOf(raw.toUpperCase(Locale.ROOT)), 1f, 1f);
-                                                                     ^
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/economy/BountyModule.java:445: warning: [removal] valueOf(@org.jetbrains.annotations.NotNull String) in Sound has been deprecated and marked for removal
-              player.playSound(player.getLocation(), org.bukkit.Sound.valueOf(name.toUpperCase(Locale.ROOT)), 1f, 1f);
-                                                                     ^
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/gameplay/LevelToolsModule.java:532: warning: [removal] valueOf(@org.jetbrains.annotations.NotNull String) in Sound has been deprecated and marked for removal
-              player.playSound(player.getLocation(), org.bukkit.Sound.valueOf(sound.toUpperCase(Locale.ROOT)),
-                                                                     ^
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/general/RewardsModule.java:446: error: cannot find symbol
-                  .plainText().serialize(inventory.title()));
-                                                  ^
-    symbol:   method title()
-    location: variable inventory of type Inventory
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/world/HomesModule.java:302: error: cannot find symbol
-                  .plainText().serialize(inventory.title()));
-                                                  ^
-    symbol:   method title()
-    location: variable inventory of type Inventory
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/world/HomesModule.java:335: error: cannot find symbol
-                  .plainText().serialize(inventory.title()));
-                                                  ^
-    symbol:   method title()
-    location: variable inventory of type Inventory
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/economy/TradeModule.java:104: error: cannot find symbol
-                      .plainText().serialize(this.inventory.title()));
-                                                           ^
-    symbol:   method title()
-    location: variable inventory of type Inventory
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/economy/AuctionModule.java:487: error: cannot find symbol
-                  .plainText().serialize(inventory.title()));
-                                                  ^
-    symbol:   method title()
-    location: variable inventory of type Inventory
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/economy/AuctionModule.java:548: error: cannot find symbol
-                  .plainText().serialize(inventory.title()));
-                                                  ^
-    symbol:   method title()
-    location: variable inventory of type Inventory
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/economy/AuctionModule.java:585: error: cannot find symbol
-                  .plainText().serialize(inventory.title()));
-                                                  ^
-    symbol:   method title()
-    location: variable inventory of type Inventory
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/economy/BountyModule.java:315: error: cannot find symbol
-                  .plainText().serialize(inventory.title()));
-                                                  ^
-    symbol:   method title()
-    location: variable inventory of type Inventory
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/gameplay/GravesModule.java:423: error: cannot find symbol
-                  .plainText().serialize(inventory.title()));
-                                                  ^
-    symbol:   method title()
-    location: variable inventory of type Inventory
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/gameplay/BiggerEnderChestModule.java:213: error: cannot find symbol
-                      .plainText().serialize(inventory.title()));
-                                                      ^
-    symbol:   method title()
-    location: variable inventory of type Inventory
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/main/java/su/samplecraft/essentials/modules/gameplay/BiggerEnderChestModule.java:281: error: cannot find symbol
-                  .plainText().serialize(inventory.title()));
-                                                  ^
-    symbol:   method title()
-    location: variable inventory of type Inventory
-  11 errors
-  7 warnings
-
-* Try:
-> Check your code and dependencies to fix the compilation error(s)
-> Run with --scan to get full insights from a Build Scan (powered by Develocity).
-
-BUILD FAILED in 46s
-1 actionable task: 1 executed
+BUILD SUCCESSFUL in 46s
+3 actionable tasks: 3 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.4.1/userguide/configuration_cache_enabling.html
