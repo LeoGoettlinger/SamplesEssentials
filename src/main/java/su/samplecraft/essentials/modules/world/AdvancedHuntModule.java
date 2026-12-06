@@ -812,4 +812,13 @@ public final class AdvancedHuntModule extends EssentialsModule implements Listen
     private void reply(CommandSender target, String key, String... kv) {
         target.sendMessage(Text.parse(msg(key, kv)));
     }
+
+    /** Place mode, particle toggles and hint cooldowns never outlive a session. */
+    @org.bukkit.event.EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        java.util.UUID id = event.getPlayer().getUniqueId();
+        placeMode.remove(id);
+        particles.remove(id);
+        hintCooldown.remove(id);
+    }
 }

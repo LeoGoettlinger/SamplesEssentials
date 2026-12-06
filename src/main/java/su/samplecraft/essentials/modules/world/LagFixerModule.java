@@ -717,4 +717,19 @@ public final class LagFixerModule extends EssentialsModule implements Listener {
     private void reply(CommandSender target, String key, String... kv) {
         target.sendMessage(Text.parse(msg(key, kv)));
     }
+
+    /**
+     * Trash inventories with {@code store_items: true} survived the close on purpose,
+     * but they are still per-player state and must not outlive the session.
+     */
+    @EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        Inventory trash = trashInventories.remove(id);
+        if (trash != null) {
+            trash.clear();
+        }
+        elytraCooldown.remove(id);
+        riptideCooldown.remove(id);
+    }
 }

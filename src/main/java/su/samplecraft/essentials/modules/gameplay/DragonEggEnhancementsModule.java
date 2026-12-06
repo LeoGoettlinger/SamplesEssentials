@@ -357,4 +357,10 @@ public final class DragonEggEnhancementsModule extends EssentialsModule implemen
     private static boolean isEgg(ItemStack item) {
         return item != null && item.getType() == Material.DRAGON_EGG;
     }
+
+    /** The "did this player already have an egg" marker is only needed while online. */
+    @org.bukkit.event.EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        playersWithEgg.remove(event.getPlayer().getUniqueId());
+    }
 }

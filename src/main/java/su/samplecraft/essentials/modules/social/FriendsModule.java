@@ -66,6 +66,7 @@ public final class FriendsModule extends EssentialsModule implements Listener {
             storage.save();
         });
         listen(this);
+        loadRequests();
     }
 
     /* ------------------------------------------------------------------ */
@@ -82,6 +83,49 @@ public final class FriendsModule extends EssentialsModule implements Listener {
 
     private void setFriendIds(UUID player, List<String> ids) {
         data().set(player + ".friends", ids);
+        storage.saveLater();
+    }
+
+    /**
+     * Friend requests have to survive a restart - otherwise a request sent while the
+     * target was offline is simply gone. Stored as "requests.<target>.<sender>"-style
+     * string lists under the recipient.
+     */
+    private void loadRequests() {
+        friendRequests.clear();
+        var section = data().getConfigurationSection("requests");
+        if (section == null) {
+            return;
+        }
+        for (String key : section.getKeys(false)) {
+            UUID target;
+            try {
+                target = UUID.fromString(key);
+            } catch (IllegalArgumentException ignored) {
+                continue;
+            }
+            Set<UUID> senders = new HashSet<>();
+            for (String raw : section.getStringList(key)) {
+                try {
+                    senders.add(UUID.fromString(raw));
+                } catch (IllegalArgumentException ignored) {
+                    // skip malformed entry
+                }
+            }
+            if (!senders.isEmpty()) {
+                friendRequests.put(target, senders);
+            }
+        }
+    }
+
+    private void persistRequests(UUID target) {
+        Set<UUID> pending = friendRequests.get(target);
+        if (pending == null || pending.isEmpty()) {
+            data().set("requests." + target, null);
+        } else {
+            data().set("requests." + target,
+                    pending.stream().map(UUID::toString).sorted().toList());
+        }
         storage.saveLater();
     }
 
@@ -325,6 +369,7 @@ public final class FriendsModule extends EssentialsModule implements Listener {
             return;
         }
         pending.add(id);
+        persistRequests(target.id());
         msg(player, "<green>Friend request sent to <aqua>" + target.name() + "<green>!");
         play(player, "request-sent", "BLOCK_NOTE_BLOCK_PLING");
         Player online = plugin.getServer().getPlayer(target.id());
@@ -351,6 +396,7 @@ public final class FriendsModule extends EssentialsModule implements Listener {
         if (pending.isEmpty()) {
             friendRequests.remove(player.getUniqueId());
         }
+        persistRequests(player.getUniqueId());
         addFriendship(player.getUniqueId(), sender.id());
         addFriendship(sender.id(), player.getUniqueId());
         msg(player, "<green>You are now friends with <aqua>" + sender.name() + "<green>!");
@@ -377,6 +423,7 @@ public final class FriendsModule extends EssentialsModule implements Listener {
         if (pending.isEmpty()) {
             friendRequests.remove(player.getUniqueId());
         }
+        persistRequests(player.getUniqueId());
         msg(player, "<yellow>You denied the friend request from <aqua>" + sender.name() + "<yellow>.");
         Player online = plugin.getServer().getPlayer(sender.id());
         if (online != null && online.isOnline()) {
@@ -600,5 +647,16 @@ public final class FriendsModule extends EssentialsModule implements Listener {
             msg(player, "<green>Commands: /friend ..., /msf <player> <message>, /msf toggle <player>");
             return true;
         }
+    }
+
+    /**
+     * Only the direct-message toggle is session state. Pending friend requests are
+     * persisted on purpose - an offline player must still see them after a restart.
+     */
+    @org.bukkit.event.EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        chatToggle.remove(id);
+        msgReplies.remove(id);
     }
 }

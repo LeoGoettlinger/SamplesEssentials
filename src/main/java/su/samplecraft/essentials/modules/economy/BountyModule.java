@@ -449,4 +449,13 @@ public final class BountyModule extends EssentialsModule implements Listener {
         java.text.DecimalFormat decimalFormat = new java.text.DecimalFormat(format);
         return decimalFormat.format(amount);
     }
+
+    /** GUI page/sort state and pending searches are per session; drop them on quit. */
+    @org.bukkit.event.EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        java.util.UUID id = event.getPlayer().getUniqueId();
+        pages.remove(id);
+        sorts.remove(id);
+        pendingSearch.remove(id);
+    }
 }

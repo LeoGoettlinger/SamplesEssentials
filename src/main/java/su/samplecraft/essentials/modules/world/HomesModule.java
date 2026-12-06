@@ -364,7 +364,7 @@ public final class HomesModule extends EssentialsModule implements Listener {
             return;
         }
         if (menu.equals("homes") && event.getCurrentItem() != null) {
-            List<String> names = menus.get(player.getUniqueId());
+            List<String> names = menus.remove(player.getUniqueId());
             if (names == null || event.getSlot() >= names.size()) {
                 return;
             }
@@ -647,5 +647,23 @@ public final class HomesModule extends EssentialsModule implements Listener {
                 event.getPlayer().sendMessage(msgComponent("teleport-cancelled-move"));
             }
         }
+    }
+
+    /**
+     * Drops all per-session state on logout. Without this every player who ever
+     * opened a home menu left an entry behind for the lifetime of the server -
+     * only {@code homes} itself is persistent and must survive.
+     */
+    @EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        prompts.remove(id);
+        countdowns.remove(id);
+        menus.remove(id);
+        deletes.remove(id);
+        pendingTeleports.remove(id);
+        pendingNames.remove(id);
+        lastCountdownSecond.remove(id);
+        inventories.remove(id);
     }
 }

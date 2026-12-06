@@ -15,7 +15,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * distance, optional cost through the Vault economy, and a separate
  * cooldown. Uses the same safe-landing engine as {@code /rtp}.
  */
-public final class PremiumRtpModule extends EssentialsModule {
+public final class PremiumRtpModule extends EssentialsModule
+        implements org.bukkit.event.Listener {
 
     private final Map<UUID, Long> cooldowns = new ConcurrentHashMap<>();
 
@@ -26,6 +27,7 @@ public final class PremiumRtpModule extends EssentialsModule {
     @Override
     protected void onEnable() {
         ensurePermission("samplese.rtp.premium", "Use premium random teleport", org.bukkit.permissions.PermissionDefault.OP);
+        listen(this);
         command("premiumrtp", (sender, command, label, args) -> {
             if (!(sender instanceof Player player)) {
                 sender.sendMessage(plugin.getLang().component("players-only"));
@@ -113,5 +115,11 @@ public final class PremiumRtpModule extends EssentialsModule {
 
     private void refund(Player player, double cost) {
         Money.give(economy(), player, cost);
+    }
+
+    /** A quit must not leave a cooldown entry behind for a UUID that never returns. */
+    @org.bukkit.event.EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        cooldowns.remove(event.getPlayer().getUniqueId());
     }
 }
