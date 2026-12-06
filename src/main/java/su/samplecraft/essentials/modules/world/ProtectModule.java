@@ -1,5 +1,6 @@
 package su.samplecraft.essentials.modules.world;
 
+import su.samplecraft.essentials.util.Items;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -687,7 +688,7 @@ public final class ProtectModule extends EssentialsModule implements Listener {
                 player.sendMessage(plugin.getLang().component("no-permission"));
                 return;
             }
-            player.getInventory().addItem(wand());
+            Items.giveOrDrop(player, wand());
             reply(player, "wand-given");
         }
 

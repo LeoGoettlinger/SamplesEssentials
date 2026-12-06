@@ -1,2 +1,3 @@
 # categoria: general - module: starterkit (merged from StarterKitV2.jar)
 given: "{prefix}<green>You received the starter kit <gray>({amount} stacks)"
+inventory-full: "{prefix}<red>Your inventory is full - make room and run <white>/starterkit<red> to claim your kit."

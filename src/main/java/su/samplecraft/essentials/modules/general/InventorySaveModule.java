@@ -197,6 +197,11 @@ public final class InventorySaveModule extends EssentialsModule {
             }
             int count = 0;
             for (Player target : targets) {
+                // Loading replaces the whole inventory, armour included. A typo in the
+                // entity selector would otherwise wipe the gear of everyone it matched
+                // with no way back, so the current state is kept under a backup id.
+                saveInventory("backup_" + target.getName().toLowerCase(Locale.ROOT)
+                        + "_" + System.currentTimeMillis(), target.getInventory());
                 if (loadInventory(args[1], target)) {
                     count++;
                 } else {

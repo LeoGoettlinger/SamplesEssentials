@@ -9,3 +9,6 @@ items:
   - STONE_SHOVEL:1
   - BREAD:16
   - OAK_LOG:8
+# Drop the kit at the player's feet when the inventory is full instead of holding
+# the claim until there is room
+allow-overflow-drop: false

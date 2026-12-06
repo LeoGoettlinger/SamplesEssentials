@@ -1,5 +1,6 @@
 package su.samplecraft.essentials.modules.general;
 
+import su.samplecraft.essentials.util.Items;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -72,6 +73,13 @@ public final class StarterKitModule extends EssentialsModule implements Listener
             return;
         }
         List<String> items = cfgStringList("items");
+        // A full inventory would push the kit onto the ground at spawn, which is a
+        // loss in practice (other players, despawn). Hold the claim instead so the
+        // player can retry with space.
+        if (!cfgBool("allow-overflow-drop", false) && player.getInventory().firstEmpty() == -1) {
+            send(player, "inventory-full");
+            return;
+        }
         int given = 0;
         for (String entry : items) {
             String[] parts = entry.split(":", 2);
@@ -82,7 +90,9 @@ public final class StarterKitModule extends EssentialsModule implements Listener
             }
             int amount = parts.length > 1 ? parse(parts[1]) : 1;
             amount = Math.max(1, Math.min(amount, material.getMaxStackSize()));
-            player.getInventory().addItem(new ItemStack(material, amount));
+            // giveOrDrop, not addItem: a full inventory used to eat the kit silently
+            // while the player was still marked as claimed below, so it was gone for good.
+            Items.giveOrDrop(player, new ItemStack(material, amount));
             given++;
         }
         if (given == 0) {

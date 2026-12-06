@@ -1,5 +1,6 @@
 package su.samplecraft.essentials.modules.gameplay;
 
+import su.samplecraft.essentials.util.Items;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.enchantments.Enchantment;
@@ -69,7 +70,7 @@ public final class AmethystToolsModule extends EssentialsModule implements Liste
                 sender.sendMessage(msgComponent("unknown-tool", "items", String.join(", ", toolKeys())));
                 return true;
             }
-            target.getInventory().addItem(tool);
+            Items.giveOrDrop(target, tool);
             target.sendMessage(msgComponent("received", "tool", type));
             if (!target.equals(sender)) {
                 sender.sendMessage(msgComponent("gave", "tool", type, "player", target.getName()));

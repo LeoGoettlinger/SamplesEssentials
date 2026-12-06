@@ -1,5 +1,6 @@
 package su.samplecraft.essentials.modules.gameplay;
 
+import su.samplecraft.essentials.util.Items;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
@@ -698,7 +699,7 @@ public final class AfkZoneModule extends EssentialsModule implements Listener {
                         sendLang(sender, "commands.player-only");
                         return true;
                     }
-                    player.getInventory().addItem(wand());
+                    Items.giveOrDrop(player, wand());
                 }
                 case "create" -> {
                     if (!(sender instanceof Player player)) {

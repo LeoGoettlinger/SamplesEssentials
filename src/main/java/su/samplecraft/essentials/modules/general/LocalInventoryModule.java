@@ -93,6 +93,15 @@ public final class LocalInventoryModule extends EssentialsModule {
         return contents;
     }
 
+    private boolean isInventoryEmpty(Player player) {
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (item != null && !item.getType().isAir()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private boolean hasSave(UUID owner) {
         return storage.yaml().isConfigurationSection(owner.toString())
                 || storage.yaml().contains(owner + ".main");
@@ -160,6 +169,17 @@ public final class LocalInventoryModule extends EssentialsModule {
             if (!hasSave(player.getUniqueId())) {
                 player.sendMessage(msgComponent("no-save"));
                 return true;
+            }
+            // /lli replaces everything in the player's bags. Without a confirmation a
+            // mistyped command silently wiped whatever they were carrying, so ask
+            // first unless the inventory is empty anyway.
+            if (args.length == 0 || !args[0].equalsIgnoreCase("confirm")) {
+                if (!isInventoryEmpty(player)) {
+                    player.sendMessage(msgComponent("load-overwrite-question"));
+                    player.sendMessage(Text.parse("<green><bold>[YES] </bold></green><green>")
+                            .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/lli confirm")));
+                    return true;
+                }
             }
             try {
                 player.getInventory().setContents(read(player.getUniqueId(), "main", 36));

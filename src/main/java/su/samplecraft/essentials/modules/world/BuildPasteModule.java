@@ -1,5 +1,6 @@
 package su.samplecraft.essentials.modules.world;
 
+import su.samplecraft.essentials.util.Items;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -440,7 +441,7 @@ public final class BuildPasteModule extends EssentialsModule {
                         return true;
                     }
                     selection(player).first = player.getLocation().toBlockLocation();
-                    player.getInventory().addItem(selectorWand());
+                    Items.giveOrDrop(player, selectorWand());
                     reply(player, "pos1", "location", formatLocation(selection(player).first));
                 }
                 case "setsecondpos" -> {
@@ -448,7 +449,7 @@ public final class BuildPasteModule extends EssentialsModule {
                         return true;
                     }
                     selection(player).second = player.getLocation().toBlockLocation();
-                    player.getInventory().addItem(selectorWand());
+                    Items.giveOrDrop(player, selectorWand());
                     reply(player, "pos2", "location", formatLocation(selection(player).second));
                 }
                 case "removepos" -> {
