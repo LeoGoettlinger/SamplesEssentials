@@ -20,6 +20,8 @@ public final class ModuleStorage {
     private final java.util.concurrent.atomic.AtomicLong snapshotSeq =
             new java.util.concurrent.atomic.AtomicLong();
     private long lastWrittenSeq;
+    private final Object flushLock = new Object();
+    private boolean flushQueued;
     private YamlConfiguration cfg;
 
     public ModuleStorage(SamplesEssentials plugin, File folder, String fileName) {
@@ -37,6 +39,11 @@ public final class ModuleStorage {
     }
 
     public void save() {
+        // A synchronous write makes any queued flush redundant; drop the flag so a
+        // cancelled task cannot leave the storage thinking a flush is still pending.
+        synchronized (flushLock) {
+            flushQueued = false;
+        }
         write(snapshotSeq.incrementAndGet(), serialise());
     }
 
@@ -48,14 +55,43 @@ public final class ModuleStorage {
      * may be async.
      */
     public void saveLater() {
+        // Coalesce: a burst of set()+saveLater() calls (auction listings, order
+        // updates) used to serialise the whole YAML tree once per call on the main
+        // thread. Instead one task is queued; every later call in the same tick
+        // joins it, and the tree is serialised once when it runs.
+        synchronized (flushLock) {
+            if (flushQueued) {
+                return;
+            }
+            flushQueued = true;
+        }
+        try {
+            plugin.getServer().getScheduler().runTask(plugin, this::flushPending);
+        } catch (IllegalStateException schedulerGone) {
+            // Server shutdown disables the scheduler before plugins are disabled, so
+            // every saveLater() during onDisable would otherwise be dropped silently.
+            // Writing inline is slower but keeps the data.
+            flushPending();
+        }
+    }
+
+    /**
+     * Serialises the current tree (on the calling thread) and hands the text to the
+     * async writer. Safe to call from anywhere; serialising twice is avoided by the
+     * queued flag but never wrong, since the sequence check drops stale snapshots.
+     */
+    private void flushPending() {
+        synchronized (flushLock) {
+            if (!flushQueued) {
+                return;
+            }
+            flushQueued = false;
+        }
         long seq = snapshotSeq.incrementAndGet();
         String snapshot = serialise();
         try {
             plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> write(seq, snapshot));
         } catch (IllegalStateException schedulerGone) {
-            // Server shutdown disables the scheduler before plugins are disabled, so
-            // every saveLater() during onDisable would otherwise be dropped silently.
-            // Writing inline is slower but keeps the data.
             write(seq, snapshot);
         }
     }

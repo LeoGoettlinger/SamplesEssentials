@@ -234,6 +234,17 @@ public final class BuildPasteModule extends EssentialsModule {
             reply(player, "corrupt", "id", id);
             return -1;
         }
+        // max-size only guarded /buildpaste save. A file dropped into the build folder
+        // by hand (or shared via /buildpaste sharebuild) could claim 500x500x500 and
+        // paste 125 million blocks in one tick, so the limit is enforced on read too.
+        int maxAxis = Math.max(1, cfgInt("max-size", 64));
+        long volume = (long) sizeX * sizeY * sizeZ;
+        long maxVolume = (long) maxAxis * maxAxis * maxAxis;
+        if (sizeX > maxAxis || sizeY > maxAxis || sizeZ > maxAxis || volume > maxVolume) {
+            reply(player, "too-large", "max", String.valueOf(maxAxis),
+                    "size", sizeX + "x" + sizeY + "x" + sizeZ);
+            return -1;
+        }
         World world = player.getWorld();
         int originX = player.getLocation().getBlockX();
         int originY = player.getLocation().getBlockY();
