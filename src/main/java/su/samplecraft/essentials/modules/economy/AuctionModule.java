@@ -483,6 +483,8 @@ public final class AuctionModule extends EssentialsModule implements Listener {
         String title = cfgString("settings.gui-name", "&4Auction House&8")
                 + " - " + (type == Type.SELL ? "Sell" : "Bid") + " " + (current + 1) + "/" + pages;
         Inventory inventory = Bukkit.createInventory(null, 54, Text.parse(title));
+        ownView(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+                .plainText().serialize(inventory.title()));
         List<UUID> ids = new ArrayList<>();
         int index = 0;
         for (int i = current * perPage; i < Math.min(list.size(), (current + 1) * perPage); i++) {
@@ -542,6 +544,8 @@ public final class AuctionModule extends EssentialsModule implements Listener {
                 .toList();
         Inventory inventory = Bukkit.createInventory(null, 54,
                 Text.parse(cfgString("settings.players-current-items", "&8Your Current Listings")));
+        ownView(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+                .plainText().serialize(inventory.title()));
         List<UUID> ids = new ArrayList<>();
         int index = 0;
         for (Listing listing : own) {
@@ -577,6 +581,8 @@ public final class AuctionModule extends EssentialsModule implements Listener {
         List<Listing> own = expired.getOrDefault(player.getUniqueId(), List.of());
         Inventory inventory = Bukkit.createInventory(null, 54,
                 Text.parse(cfgString("settings.cancelled-expired-items", "&8Canceled/Expired Listings")));
+        ownView(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+                .plainText().serialize(inventory.title()));
         List<UUID> ids = new ArrayList<>();
         int index = 0;
         for (Listing listing : own) {

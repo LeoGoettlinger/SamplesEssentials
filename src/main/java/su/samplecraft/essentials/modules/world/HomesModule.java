@@ -298,6 +298,8 @@ public final class HomesModule extends EssentialsModule implements Listener {
         List<Home> sorted = list.values().stream().sorted(Comparator.comparing(Home::name)).toList();
         List<String> names = new ArrayList<>();
         Inventory inventory = Bukkit.createInventory(null, 54, Text.parse(cfgString("gui.title", "&8Your homes")));
+        ownView(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+                .plainText().serialize(inventory.title()));
         int index = 0;
         for (Home home : sorted) {
             if (index >= 45) {
@@ -329,6 +331,8 @@ public final class HomesModule extends EssentialsModule implements Listener {
 
     private void openDeleteMenu(Player player, String homeName) {
         Inventory inventory = Bukkit.createInventory(null, 27, Text.parse(msg("gui-delete-title").replace("{name}", homeName)));
+        ownView(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+                .plainText().serialize(inventory.title()));
         ItemStack confirm = new ItemStack(Material.LIME_CONCRETE);
         if (confirm.getItemMeta() != null) {
             ItemMeta meta = confirm.getItemMeta();

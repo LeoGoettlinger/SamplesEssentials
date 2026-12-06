@@ -40,6 +40,8 @@ public abstract class EssentialsModule {
     private final List<PluginCommand> executors = new ArrayList<>();
     private YamlConfiguration config;
     private boolean enabled;
+    /** Plain-text titles of menus this module opens, so disable() can close them. */
+    private final java.util.Set<String> ownedViewTitles = new java.util.HashSet<>();
 
     protected EssentialsModule(String categoria, String name, String legacySource, String description) {
         this.categoria = categoria;
@@ -135,6 +137,11 @@ public abstract class EssentialsModule {
             }
         }
         tasks.clear();
+        // Players still staring at one of this module's menus would keep an interactive
+        // view whose handler is gone the moment the listeners below unregister - the
+        // inventory stays open, clicks do nothing, and any items sitting in a real
+        // container are stranded. Close the views first, while the module is intact.
+        closeOpenViews();
         // A disabled module must stop reacting to events too, not just stop its tasks.
         for (Listener listener : listeners) {
             try {
@@ -158,6 +165,72 @@ public abstract class EssentialsModule {
             plugin.getLogger().warning("Module '" + getKey() + "' errored while disabling: " + t);
         }
         enabled = false;
+    }
+
+    /**
+     * Closes every player's inventory view that belongs to a module inventory.
+     * Modules with menus register their titles through {@link #ownView(String)}; anything
+     * else is left alone so a module can never close an unrelated container.
+     */
+    private void closeOpenViews() {
+        if (ownedViewTitles.isEmpty()) {
+            return;
+        }
+        for (org.bukkit.entity.Player player : plugin.getServer().getOnlinePlayers()) {
+            org.bukkit.inventory.InventoryView view = player.getOpenInventory();
+            if (view == null) {
+                continue;
+            }
+            String title = plainTitle(view);
+            if (title != null) {
+                String stripped = title.strip();
+                // Prefix match: menu titles carry dynamic parts (home names, player
+                // names), so the registered text is the fixed head of the title.
+                for (String owned : ownedViewTitles) {
+                    if (stripped.startsWith(owned)) {
+                        try {
+                            // Fires this module's own InventoryCloseEvent handler, which
+                            // hands stored items back - so any failure here must not
+                            // abort the rest of disable().
+                            player.closeInventory();
+                        } catch (Throwable t) {
+                            plugin.getLogger().warning("Could not close view for "
+                                    + player.getName() + ": " + t);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        ownedViewTitles.clear();
+    }
+
+    private static String plainTitle(org.bukkit.inventory.InventoryView view) {
+        try {
+            return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+                    .plainText().serialize(view.title());
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Registers a menu title as belonging to this module; see {@link #closeOpenViews()}. */
+    protected final void ownView(String plainTitle) {
+        if (plainTitle == null || plainTitle.isBlank()) {
+            return;
+        }
+        String title = plainTitle.strip();
+        // Titles often end in a dynamic part (a player or home name). Only the fixed
+        // head is registered, so every variant of that menu prefix-matches it.
+        int cut = title.length();
+        for (String marker : new String[]{" of ", ": "}) {
+            int at = title.lastIndexOf(marker);
+            if (at > 0 && at < cut) {
+                cut = at + marker.length();
+            }
+        }
+        String fixed = title.substring(0, cut).strip();
+        ownedViewTitles.add(fixed.isEmpty() ? title : fixed);
     }
 
     protected abstract void onEnable();

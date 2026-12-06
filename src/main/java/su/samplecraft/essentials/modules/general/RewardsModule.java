@@ -442,6 +442,8 @@ public final class RewardsModule extends EssentialsModule implements Listener {
         int size = 54;
         Inventory inventory = Bukkit.createInventory(null, size,
                 Text.parse(cfgString("gui-title", "&8Daily Rewards")));
+        ownView(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+                .plainText().serialize(inventory.title()));
         int slot = 0;
         int maxDay = dailyRewards.isEmpty() ? 1 : dailyRewards.keySet().stream().max(Integer::compareTo).orElse(1);
         for (int day = 1; day <= maxDay && slot < 45; day++, slot++) {

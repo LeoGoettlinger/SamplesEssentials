@@ -145,6 +145,9 @@ public final class InventoryAccessModule extends EssentialsModule implements Lis
                 cfgString(titleKey, ender ? "&8Ender chest: %player%" : "&8Inventory: %player%"))
                 .replace("%player%", target.getName() == null ? "?" : target.getName());
         Inventory inventory = Bukkit.createInventory(null, size, Text.parse(title));
+        // Deliberately NOT registered via ownView(): this view is an editable copy that
+        // writes back on close, not a display menu. Forcing it shut on module disable
+        // would fire that write-back at an arbitrary moment.
         for (int i = 0; i < Math.min(size, contents.length); i++) {
             inventory.setItem(i, contents[i]);
         }
