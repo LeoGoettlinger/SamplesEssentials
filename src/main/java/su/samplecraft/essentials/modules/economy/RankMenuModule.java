@@ -350,7 +350,7 @@ public final class RankMenuModule extends EssentialsModule implements Listener {
         }
         // Only block a drag that would reach the menu itself.
         int topSize = event.getView().getTopInventory().getSize();
-        for (int raw : event.getRawSlots()) {
+        for (int raw : event.getInventorySlots()) {
             if (raw < topSize) {
                 event.setCancelled(true);
                 return;

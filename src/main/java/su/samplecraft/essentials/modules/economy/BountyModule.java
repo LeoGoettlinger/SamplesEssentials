@@ -475,7 +475,7 @@ public final class BountyModule extends EssentialsModule implements Listener {
         // Only a drag that reaches the menu matters; dragging inside the player's
         // own inventory must stay untouched.
         int topSize = event.getView().getTopInventory().getSize();
-        for (int raw : event.getRawSlots()) {
+        for (int raw : event.getInventorySlots()) {
             if (raw < topSize) {
                 event.setCancelled(true);
                 return;

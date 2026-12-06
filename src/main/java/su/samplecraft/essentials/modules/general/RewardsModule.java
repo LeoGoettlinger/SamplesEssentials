@@ -511,18 +511,10 @@ public final class RewardsModule extends EssentialsModule implements Listener {
         if (!openGuis.containsKey(player.getUniqueId())) {
             return;
         }
-        // Only a drag that reaches the menu matters; dragging inside the player's
-        // own inventory must stay untouched.
-        int topSize = event.getView().getTopInventory().getSize();
-        for (int raw : event.getRawSlots()) {
-            if (raw < topSize) {
-                event.setCancelled(true);
-                return;
-            }
-        }
         if (event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
         }
+        event.setCancelled(true);
         claimDaily(player);
         player.closeInventory();
         openGuis.remove(player.getUniqueId());
@@ -720,7 +712,7 @@ public final class RewardsModule extends EssentialsModule implements Listener {
         // Only a drag that reaches the menu matters; dragging inside the player's
         // own inventory must stay untouched.
         int topSize = event.getView().getTopInventory().getSize();
-        for (int raw : event.getRawSlots()) {
+        for (int raw : event.getInventorySlots()) {
             if (raw < topSize) {
                 event.setCancelled(true);
                 return;
