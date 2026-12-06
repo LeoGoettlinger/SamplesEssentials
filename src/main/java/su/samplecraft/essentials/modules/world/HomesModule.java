@@ -666,4 +666,28 @@ public final class HomesModule extends EssentialsModule implements Listener {
         lastCountdownSecond.remove(id);
         inventories.remove(id);
     }
+
+    /**
+     * A drag never fires InventoryClickEvent, so cancelling clicks alone does not
+     * protect a menu: dragging an item into the top inventory would move it. Every
+     * GUI that cancels clicks needs this too.
+     */
+    @EventHandler
+    public void onDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        if (!inventories.containsKey(player.getUniqueId())) {
+            return;
+        }
+        // Only a drag that reaches the menu matters; dragging inside the player's
+        // own inventory must stay untouched.
+        int topSize = event.getView().getTopInventory().getSize();
+        for (int raw : event.getRawSlots()) {
+            if (raw < topSize) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+    }
 }

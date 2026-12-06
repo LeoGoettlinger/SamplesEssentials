@@ -16,3 +16,4 @@ grave-count: "{prefix}<gray>Graves on this server: <white>{count}</white> (yours
 grave-too-full: "{prefix}<yellow>Your grave holds more items than one inventory page - the rest stays inside."
 grave-help-header: "{prefix}<white>Grave commands:"
 reloaded: "{prefix}<green>Grave configuration reloaded."
+grave-in-use: "{prefix}<red>Somebody else is already looting this grave."

@@ -392,6 +392,11 @@ public final class GravesModule extends EssentialsModule implements Listener {
             player.sendMessage(msgComponent("not-your-grave"));
             return;
         }
+        if (!openGraves.add(record.id())) {
+            // somebody else is already looting this grave
+            player.sendMessage(msgComponent("grave-in-use"));
+            return;
+        }
         int size = Math.min(54, Math.max(9, ((items.size() - 1) / 9 + 1) * 9));
         Inventory inventory = Bukkit.createInventory(null, size, Text.parse(
                 cfgString("grave.title", "&8Grave of %owner%").replace("%owner%", record.ownerName())));
@@ -410,6 +415,11 @@ public final class GravesModule extends EssentialsModule implements Listener {
     }
 
     private final Map<UUID, UUID> graveInventories = new ConcurrentHashMap<>();
+    /**
+     * Graves that are currently open in somebody's GUI. Without this two viewers
+     * each got their own copy of the contents and both were paid out on close.
+     */
+    private final java.util.Set<UUID> openGraves = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Map<UUID, List<ItemStack>> limitLeftovers = new ConcurrentHashMap<>();
 
     @EventHandler
@@ -421,6 +431,7 @@ public final class GravesModule extends EssentialsModule implements Listener {
         if (graveId == null) {
             return;
         }
+        openGraves.remove(graveId);
         GraveRecord record = graves.get(graveId);
         List<ItemStack> stored = inventories.remove(graveId);
         if (record == null || stored == null) {
@@ -746,5 +757,17 @@ public final class GravesModule extends EssentialsModule implements Listener {
             out.append(secs).append("s");
         }
         return out.toString().trim();
+    }
+
+    /**
+     * A kick or a shutdown skips InventoryCloseEvent, which would leak the grave lock
+     * forever and lose whatever the viewer had already pulled out of the GUI.
+     */
+    @EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        Player player = event.getPlayer();
+        UUID graveId = graveInventories.remove(player.getUniqueId());
+        openGraves.remove(graveId);
+        limitLeftovers.remove(player.getUniqueId());
     }
 }

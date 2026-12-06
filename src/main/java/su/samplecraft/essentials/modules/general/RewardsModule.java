@@ -511,7 +511,15 @@ public final class RewardsModule extends EssentialsModule implements Listener {
         if (!openGuis.containsKey(player.getUniqueId())) {
             return;
         }
-        event.setCancelled(true);
+        // Only a drag that reaches the menu matters; dragging inside the player's
+        // own inventory must stay untouched.
+        int topSize = event.getView().getTopInventory().getSize();
+        for (int raw : event.getRawSlots()) {
+            if (raw < topSize) {
+                event.setCancelled(true);
+                return;
+            }
+        }
         if (event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
         }
@@ -693,6 +701,30 @@ public final class RewardsModule extends EssentialsModule implements Listener {
                 return plugin.getServer().getOnlinePlayers().stream().map(Player::getName).toList();
             }
             return List.of();
+        }
+    }
+
+    /**
+     * A drag never fires InventoryClickEvent, so cancelling clicks alone does not
+     * protect a menu: dragging an item into the top inventory would move it. Every
+     * GUI that cancels clicks needs this too.
+     */
+    @EventHandler
+    public void onDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        if (!openGuis.containsKey(player.getUniqueId())) {
+            return;
+        }
+        // Only a drag that reaches the menu matters; dragging inside the player's
+        // own inventory must stay untouched.
+        int topSize = event.getView().getTopInventory().getSize();
+        for (int raw : event.getRawSlots()) {
+            if (raw < topSize) {
+                event.setCancelled(true);
+                return;
+            }
         }
     }
 }

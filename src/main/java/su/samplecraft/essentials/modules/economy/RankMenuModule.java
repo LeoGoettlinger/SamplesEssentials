@@ -341,4 +341,20 @@ public final class RankMenuModule extends EssentialsModule implements Listener {
     private void reply(CommandSender target, String key, String... kv) {
         target.sendMessage(Text.parse(msg(key, kv)));
     }
+
+    /** A drag never fires InventoryClickEvent, so the menu needs its own guard. */
+    @EventHandler
+    public void onDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (!(event.getView().getTopInventory().getHolder() instanceof RankHolder)) {
+            return;
+        }
+        // Only block a drag that would reach the menu itself.
+        int topSize = event.getView().getTopInventory().getSize();
+        for (int raw : event.getRawSlots()) {
+            if (raw < topSize) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+    }
 }

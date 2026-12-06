@@ -493,4 +493,28 @@ public final class BiggerEnderChestModule extends EssentialsModule implements Li
             storage.saveLater();
         }
     }
+
+    /**
+     * The ender chest itself stays draggable on purpose - it is a real container and
+     * onClose persists it. The selector GUI is display only, so a drag there is
+     * cancelled like every click already is.
+     */
+    @EventHandler
+    public void onSelectorDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        if (!selectorPages.containsKey(player.getUniqueId())) {
+            return;
+        }
+        // Only a drag that reaches the menu matters; dragging inside the player's
+        // own inventory must stay untouched.
+        int topSize = event.getView().getTopInventory().getSize();
+        for (int raw : event.getRawSlots()) {
+            if (raw < topSize) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+    }
 }
