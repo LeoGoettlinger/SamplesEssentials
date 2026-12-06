@@ -31,6 +31,12 @@ import java.util.UUID;
 public final class SpawnElytraModule extends EssentialsModule implements Listener {
 
     private final Map<UUID, Integer> boostsUsed = new ConcurrentHashMap<>();
+    /**
+     * Players whose allow-flight flag was set by this module. Without it we cannot tell
+     * a grant of ours from one the game mode or another plugin owns, and revoking the
+     * wrong one either hands out permanent survival flight or strips creative flight.
+     */
+    private final java.util.Set<UUID> grantedFlight = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public SpawnElytraModule(su.samplecraft.essentials.SamplesEssentials plugin) {
         super("gameplay", "spawnelytra", "spawnelytra-1.5.jar", "Elytra gliding inside configured spawn areas with boosts");
@@ -117,6 +123,7 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
         }
         player.setAllowFlight(true);
         player.setFlying(true);
+        grantedFlight.add(player.getUniqueId());
         boostsUsed.put(player.getUniqueId(), 0);
         player.sendActionBar(msgComponent("activated"));
         if (world.getBoolean("boost.enabled", true) && world.getConfigurationSection("boost") != null
@@ -127,12 +134,16 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
 
     /** Ends the module-granted flight and clears the per-flight boost counter. */
     private void deactivate(Player player) {
-        if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) {
-            return; // those modes fly on their own
-        }
-        player.setFlying(false);
-        player.setAllowFlight(false);
+        // Both markers are ours, so both are cleared either way.
         boostsUsed.remove(player.getUniqueId());
+        boolean ours = grantedFlight.remove(player.getUniqueId());
+        if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) {
+            return; // those modes fly on their own, the flag was never needed
+        }
+        if (ours) {
+            player.setFlying(false);
+            player.setAllowFlight(false);
+        }
     }
 
     @EventHandler
@@ -140,8 +151,9 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
         // Logging out mid-flight would persist the granted allow-flight flag in the
         // player file, handing out permanent survival flight.
         deactivate(event.getPlayer());
-        // boost counters are per flight, not per player - never let them accumulate
+        // per-flight state must not survive the session in any form
         boostsUsed.remove(event.getPlayer().getUniqueId());
+        grantedFlight.remove(event.getPlayer().getUniqueId());
         stopVisualization(event.getPlayer());
     }
 
@@ -150,9 +162,13 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
         Player player = event.getPlayer();
         // Leaving the spawn area must end the granted flight - otherwise a player
         // keeps creative-style flight over the whole map in survival.
-        if (player.getAllowFlight() && (player.isFlying() || player.isGliding())) {
+        if (grantedFlight.contains(player.getUniqueId())) {
             ConfigurationSection world = worldConfig(player);
             if (world == null || !inArea(player, world)) {
+                // Armed-but-not-airborne counts too: the double-jump arm below sets
+                // allow-flight while the player is still on the ground, and walking out
+                // with that flag used to leave permanent survival flight behind.
+                // deactivate() keeps creative/spectator flying and only drops our marker.
                 deactivate(player);
                 return;
             }
@@ -175,6 +191,7 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
         // player stands on the ground, so arm the flag as soon as they enter the area.
         if ("double_jump".equalsIgnoreCase(activationMode(player)) && !player.getAllowFlight()) {
             player.setAllowFlight(true);
+            grantedFlight.add(player.getUniqueId());
         }
     }
 
@@ -204,6 +221,27 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
      * Minecraft toggles the allow-flight flag for exactly that gesture, so this is the
      * event to hook.
      */
+    /**
+     * Creative and spectator are allowed to fly on their own, so {@link #deactivate}
+     * leaves them alone. That means a creative player who used the spawn elytra and
+     * then switched to survival inside the area kept allow-flight and the flying flag -
+     * onMove does not revoke it because they never left the area.
+     */
+    @EventHandler
+    public void onGameModeChange(org.bukkit.event.player.PlayerGameModeChangeEvent event) {
+        if (event.getNewGameMode() == GameMode.CREATIVE || event.getNewGameMode() == GameMode.SPECTATOR) {
+            return;
+        }
+        Player player = event.getPlayer();
+        if (!grantedFlight.contains(player.getUniqueId())) {
+            return;
+        }
+        player.setFlying(false);
+        player.setAllowFlight(false);
+        grantedFlight.remove(player.getUniqueId());
+        boostsUsed.remove(player.getUniqueId());
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void onToggleFlight(org.bukkit.event.player.PlayerToggleFlightEvent event) {
         Player player = event.getPlayer();
