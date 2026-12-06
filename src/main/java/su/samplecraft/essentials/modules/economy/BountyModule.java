@@ -359,10 +359,12 @@ public final class BountyModule extends EssentialsModule implements Listener {
         if (!(event.getWhoClicked() instanceof Player player) || !pages.containsKey(player.getUniqueId())) {
             return;
         }
+        // Cancel first: a shift-click or hotbar swap from the player's own inventory can
+        // push real items into the bounty display slots, which vanish on close.
+        event.setCancelled(true);
         if (event.getView().getTopInventory() != event.getClickedInventory()) {
             return;
         }
-        event.setCancelled(true);
         String sort = sorts.getOrDefault(player.getUniqueId(), "highest_price");
         int page = pages.getOrDefault(player.getUniqueId(), 0);
         switch (event.getSlot()) {

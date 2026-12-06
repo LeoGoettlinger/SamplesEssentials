@@ -344,10 +344,13 @@ public final class BiggerEnderChestModule extends EssentialsModule implements Li
                 || !selectorPages.containsKey(player.getUniqueId())) {
             return;
         }
+        // Cancel first: the selector holds player-head display items. A shift-click or
+        // hotbar swap from the bottom inventory would trade a real item for a head that
+        // is discarded when the view closes.
+        event.setCancelled(true);
         if (event.getView().getTopInventory() != event.getClickedInventory()) {
             return;
         }
-        event.setCancelled(true);
         int slot = event.getSlot();
         int page = selectorPages.getOrDefault(player.getUniqueId(), 0);
         List<UUID> listed = selectorLists.getOrDefault(player.getUniqueId(), List.of());

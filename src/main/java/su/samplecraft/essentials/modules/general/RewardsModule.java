@@ -511,10 +511,12 @@ public final class RewardsModule extends EssentialsModule implements Listener {
         if (!openGuis.containsKey(player.getUniqueId())) {
             return;
         }
+        // Cancel first: a shift-click or hotbar swap from the player's own inventory can
+        // push real items into the reward display slots, which vanish on close.
+        event.setCancelled(true);
         if (event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
         }
-        event.setCancelled(true);
         claimDaily(player);
         player.closeInventory();
         openGuis.remove(player.getUniqueId());
