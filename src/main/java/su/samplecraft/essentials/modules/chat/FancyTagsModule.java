@@ -59,7 +59,11 @@ public final class FancyTagsModule extends EssentialsModule implements Listener 
     private record Symbol(String type, String value, String signature, String atlas, String sprite) {
     }
 
-    private final Map<String, List<Symbol>> tags = new LinkedHashMap<>();
+    /**
+     * Written by /fancytags reload on the main thread, iterated from the async chat
+     * thread, so the map is swapped as a whole instead of being mutated in place.
+     */
+    private volatile Map<String, List<Symbol>> tags = new LinkedHashMap<>();
     private final Map<UUID, Component> tagCache = new ConcurrentHashMap<>();
     private YamlConfiguration tagsFile = new YamlConfiguration();
 
@@ -88,10 +92,12 @@ public final class FancyTagsModule extends EssentialsModule implements Listener 
     /* ------------------------------------------------------------------ */
 
     private void loadTags() {
-        tags.clear();
+        Map<String, List<Symbol>> loaded = new LinkedHashMap<>();
         tagsFile = YamlConfiguration.loadConfiguration(ensureDefaultFile("tags.yml"));
         ConfigurationSection section = tagsFile.getConfigurationSection("tags");
         if (section == null) {
+            tags = loaded;
+            tagCache.clear();
             return;
         }
         for (String name : section.getKeys(false)) {
@@ -113,8 +119,10 @@ public final class FancyTagsModule extends EssentialsModule implements Listener 
                     symbols.add(new Symbol("text", line, null, null, null));
                 }
             }
-            tags.put(name.toLowerCase(Locale.ROOT), symbols);
+            loaded.put(name.toLowerCase(Locale.ROOT), symbols);
         }
+        // swap the whole map: the async chat thread may be iterating the old one
+        tags = loaded;
         tagCache.clear();
     }
 

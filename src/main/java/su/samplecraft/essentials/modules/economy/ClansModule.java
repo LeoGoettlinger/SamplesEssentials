@@ -123,10 +123,16 @@ public final class ClansModule extends EssentialsModule implements Listener {
         }
     }
 
-    private final Map<String, Clan> clans = new LinkedHashMap<>();
+    /**
+     * Read from the async chat thread (clanOf iterates it) while the main thread
+     * writes on create/disband/rename, so it must be a concurrent map. Insertion
+     * order is still kept for /clan list.
+     */
+    private final Map<String, Clan> clans = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
     private final Map<UUID, Invite> invites = new HashMap<>();
     private final Map<UUID, Long> joinCooldown = new HashMap<>();
-    private final Map<UUID, Boolean> clanChat = new HashMap<>();
+    /** Toggled on the main thread, read on the async chat thread. */
+    private final Map<UUID, Boolean> clanChat = new java.util.concurrent.ConcurrentHashMap<>();
     /** teleport countdown tasks, one per player */
     private final Map<UUID, org.bukkit.scheduler.BukkitTask> baseTeleports = new HashMap<>();
 
@@ -169,6 +175,14 @@ public final class ClansModule extends EssentialsModule implements Listener {
     }
 
     private void load() {
+        // /clan reload runs this on the main thread while the async chat thread may be
+        // resolving a clan, so the rebuild happens under the map's monitor.
+        synchronized (clans) {
+            rebuildFromDisk();
+        }
+    }
+
+    private void rebuildFromDisk() {
         clans.clear();
         invites.clear();
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(clansFile());
@@ -236,7 +250,7 @@ public final class ClansModule extends EssentialsModule implements Listener {
 
     private void save() {
         YamlConfiguration yaml = new YamlConfiguration();
-        for (Clan clan : clans.values()) {
+        for (Clan clan : clanSnapshot()) {
             String base = "clans." + clan.name.toLowerCase(Locale.ROOT) + ".";
             yaml.set(base + "name", clan.name);
             if (clan.leader != null) {
@@ -286,10 +300,25 @@ public final class ClansModule extends EssentialsModule implements Listener {
         }
     }
 
+    /**
+     * Stable snapshot of all clans. Reading {@code clans.values()} directly while the
+     * async chat thread is running can throw ConcurrentModificationException, so every
+     * iteration goes through this copy.
+     */
+    private List<Clan> clanSnapshot() {
+        synchronized (clans) {
+            return new ArrayList<>(clans.values());
+        }
+    }
+
     private Clan clanOf(UUID player) {
-        for (Clan clan : clans.values()) {
-            if (clan.members.containsKey(player)) {
-                return clan;
+        // A synchronizedMap only locks single calls; iterating needs the same monitor,
+        // otherwise a create/disband on the main thread breaks the async chat read.
+        synchronized (clans) {
+            for (Clan clan : clanSnapshot()) {
+                if (clan.members.containsKey(player)) {
+                    return clan;
+                }
             }
         }
         return null;
@@ -303,7 +332,7 @@ public final class ClansModule extends EssentialsModule implements Listener {
         if (direct != null) {
             return direct;
         }
-        for (Clan clan : clans.values()) {
+        for (Clan clan : clanSnapshot()) {
             if (clan.name.equalsIgnoreCase(name)) {
                 return clan;
             }
@@ -391,7 +420,8 @@ public final class ClansModule extends EssentialsModule implements Listener {
     }
 
     private void forEachMember(Clan clan, java.util.function.Consumer<Player> action) {
-        for (UUID uuid : clan.members.keySet()) {
+        // called from the async chat thread as well; copy before iterating
+        for (UUID uuid : new ArrayList<>(clan.members.keySet())) {
             Player online = plugin.getServer().getPlayer(uuid);
             if (online != null) {
                 action.accept(online);
@@ -413,7 +443,7 @@ public final class ClansModule extends EssentialsModule implements Listener {
         long now = System.currentTimeMillis();
         long intervalMillis = hours * 60L * 60L * 1000L;
         boolean changed = false;
-        for (Clan clan : clans.values()) {
+        for (Clan clan : clanSnapshot()) {
             if (clan.lastUpkeep == 0L) {
                 clan.lastUpkeep = now;
                 changed = true;
@@ -462,7 +492,7 @@ public final class ClansModule extends EssentialsModule implements Listener {
                 reply(online, "disband-success", "clan", clan.name);
             }
         }
-        for (Clan other : clans.values()) {
+        for (Clan other : clanSnapshot()) {
             other.allies.removeIf(name -> name.equalsIgnoreCase(clan.name));
             other.rivals.removeIf(name -> name.equalsIgnoreCase(clan.name));
         }
@@ -1255,7 +1285,7 @@ public final class ClansModule extends EssentialsModule implements Listener {
         }
 
         private void list(CommandSender sender) {
-            List<Clan> sorted = new ArrayList<>(clans.values());
+            List<Clan> sorted = clanSnapshot();
             sorted.sort(Comparator.comparingDouble((Clan clan) -> clan.level).reversed()
                     .thenComparing(Comparator.comparingInt(Clan::size).reversed()));
             reply(sender, "list-header", "count", String.valueOf(sorted.size()));
@@ -1295,7 +1325,7 @@ public final class ClansModule extends EssentialsModule implements Listener {
             if (!charge(player, cfgDouble("clan-rename-cost", 500))) {
                 return;
             }
-            for (Clan other : clans.values()) {
+            for (Clan other : clanSnapshot()) {
                 replaceIgnoreCase(other.allies, old, name);
                 replaceIgnoreCase(other.rivals, old, name);
             }
@@ -1409,7 +1439,7 @@ public final class ClansModule extends EssentialsModule implements Listener {
                 if (sub.equals("info") || sub.equals("ally") || sub.equals("rival")
                         || sub.equals("neutral")) {
                     List<String> names = new ArrayList<>();
-                    clans.values().forEach(clan -> names.add(clan.name));
+                    clanSnapshot().forEach(clan -> names.add(clan.name));
                     return names;
                 }
                 if (sub.equals("tagcolor")) {
@@ -1540,7 +1570,7 @@ public final class ClansModule extends EssentialsModule implements Listener {
             }
             if (args.length == 2) {
                 List<String> names = new ArrayList<>();
-                clans.values().forEach(clan -> names.add(clan.name));
+                clanSnapshot().forEach(clan -> names.add(clan.name));
                 return names;
             }
             if (args.length == 3 && args[0].equalsIgnoreCase("setleader")) {
