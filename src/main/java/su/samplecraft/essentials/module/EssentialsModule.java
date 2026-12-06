@@ -214,6 +214,22 @@ public abstract class EssentialsModule {
         }
     }
 
+    /**
+     * Plain text of a menu title as it will appear on screen, computed from the raw
+     * config text the module passed to {@code Text.parse}. Colours are stripped so the
+     * result can be compared against {@code InventoryView#title()}.
+     */
+    protected static String plainTitleOf(String rawTitle) {
+        if (rawTitle == null) {
+            return null;
+        }
+        try {
+            return su.samplecraft.essentials.util.Text.plain(su.samplecraft.essentials.util.Text.parse(rawTitle));
+        } catch (Throwable ignored) {
+            return rawTitle;
+        }
+    }
+
     /** Registers a menu title as belonging to this module; see {@link #closeOpenViews()}. */
     protected final void ownView(String plainTitle) {
         if (plainTitle == null || plainTitle.isBlank()) {

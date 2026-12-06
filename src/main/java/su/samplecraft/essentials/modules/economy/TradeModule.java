@@ -100,8 +100,7 @@ public final class TradeModule extends EssentialsModule implements Listener {
             this.inventory = Bukkit.createInventory(null, 54,
                     Text.parse(cfgString("gui.title", "&0Trading with: %player%")
                             .replace("%player%", second.getName())));
-            ownView(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
-                    .plainText().serialize(this.inventory.title()));
+            ownView(plainTitleOf(cfgString("gui.title", "&0Trading with: %player%")));
         }
 
         boolean involves(UUID uuid) {

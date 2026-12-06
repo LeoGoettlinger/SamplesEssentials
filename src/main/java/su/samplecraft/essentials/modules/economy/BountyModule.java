@@ -311,8 +311,7 @@ public final class BountyModule extends EssentialsModule implements Listener {
                 .replace("%page%", String.valueOf(current + 1))
                 .replace("%max%", String.valueOf(totalPages));
         Inventory inventory = Bukkit.createInventory(null, 54, Text.parse(title));
-        ownView(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
-                .plainText().serialize(inventory.title()));
+        ownView(plainTitleOf(title));
         int start = current * perPage;
         for (int i = start; i < Math.min(start + perPage, entries.size()); i++) {
             Map.Entry<UUID, Double> entry = entries.get(i);

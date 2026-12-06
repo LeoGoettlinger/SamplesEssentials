@@ -419,8 +419,7 @@ public final class GravesModule extends EssentialsModule implements Listener {
         int size = Math.min(54, Math.max(9, ((items.size() - 1) / 9 + 1) * 9));
         Inventory inventory = Bukkit.createInventory(null, size, Text.parse(
                 cfgString("grave.title", "&8Grave of %owner%").replace("%owner%", record.ownerName())));
-        ownView(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
-                .plainText().serialize(inventory.title()));
+        ownView(plainTitleOf(cfgString("grave.title", "&8Grave of %owner%")));
         for (int i = 0; i < Math.min(size, items.size()); i++) {
             inventory.setItem(i, items.get(i));
         }

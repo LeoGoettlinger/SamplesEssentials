@@ -209,8 +209,7 @@ public final class BiggerEnderChestModule extends EssentialsModule implements Li
         Inventory inventory = openInventories.get(targetId);
         if (inventory == null || inventory.getSize() != size) {
             inventory = Bukkit.createInventory(null, size, Text.parse(cfgString("gui.enderchest-title", "&5Ender Chest")));
-            ownView(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
-                    .plainText().serialize(inventory.title()));
+            ownView(plainTitleOf(cfgString("gui.enderchest-title", "&5Ender Chest")));
             fill(targetId, targetOnline, inventory);
             openInventories.put(targetId, inventory);
         }
@@ -277,8 +276,7 @@ public final class BiggerEnderChestModule extends EssentialsModule implements Li
         }
         Inventory inventory = Bukkit.createInventory(null, 54,
                 Text.parse(cfgString("gui.selector-title", "&dSelect Player")));
-        ownView(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
-                .plainText().serialize(inventory.title()));
+        ownView(plainTitleOf(cfgString("gui.selector-title", "&dSelect Player")));
         int start = page * perPage;
         int end = Math.min(start + perPage, players.size());
         int slot = 0;
