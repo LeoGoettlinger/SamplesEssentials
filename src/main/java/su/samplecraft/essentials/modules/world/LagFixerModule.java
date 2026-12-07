@@ -480,6 +480,10 @@ public final class LagFixerModule extends EssentialsModule implements Listener {
                     plugin.getServer().createInventory(null, 36,
                             Text.parse(msg("trash-title", "player", player.getName()))));
         }
+        // Registered so disabling the module closes the can instead of leaving a view
+        // that nothing handles any more. Closing it also drains the contents, which is
+        // what a trash can is for - no inventory is handed back.
+        ownView(plainTitleOf(msg("trash-title", "player", player.getName())));
         player.openInventory(inventory);
     }
 

@@ -186,15 +186,21 @@ public final class RankMenuModule extends EssentialsModule implements Listener {
         ItemMeta meta = item.getItemMeta();
         double cost = price(rank, player);
         String display = rank.displayName == null ? rank.name : rank.displayName;
+        // displayName and lore are edited by an admin and carry markup on purpose, so
+        // they stay as written. The substituted name is data and is escaped - it has no
+        // business introducing a tag, and a rank literally called "<red>" should show
+        // that text rather than paint the rest of the line.
+        String safeName = Text.escapeForMiniMessage(rank.name);
+        String safeRank = Text.escapeForMiniMessage(rank.rank);
         meta.displayName(Text.parse(display
-                .replace("%name%", rank.name)
-                .replace("%rank%", rank.rank)));
+                .replace("%name%", safeName)
+                .replace("%rank%", safeRank)));
         List<Component> lore = new ArrayList<>();
         for (String line : rank.lore) {
             lore.add(Text.parse(line
                     .replace("%price%", format(cost))
-                    .replace("%name%", rank.name)
-                    .replace("%rank%", rank.rank)));
+                    .replace("%name%", safeName)
+                    .replace("%rank%", safeRank)));
         }
         meta.lore(lore);
         item.setItemMeta(meta);
@@ -203,6 +209,9 @@ public final class RankMenuModule extends EssentialsModule implements Listener {
 
     private Inventory build(Player player) {
         String title = cfgString("title", "&0&lʀᴀɴᴋs");
+        // Registered so disabling the module closes the menu instead of leaving a view
+        // whose click handler is gone.
+        ownView(plainTitleOf(title));
         int rows = Math.min(6, Math.max(1, cfgInt("rows", 3)));
         RankHolder holder = new RankHolder();
         Inventory inventory = plugin.getServer().createInventory(holder, rows * 9, Text.parse(title));

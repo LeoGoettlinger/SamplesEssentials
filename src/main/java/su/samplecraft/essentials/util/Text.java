@@ -83,21 +83,12 @@ public final class Text {
         StringBuilder out = new StringBuilder(value.length());
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
-            if (c != '\\' || i + 1 >= value.length()) {
-                out.append(c);
-                continue;
-            }
-            char next = value.charAt(i + 1);
-            if (next == '\\') {
-                // "\\" was produced by escaping an existing backslash.
-                out.append('\\');
-                i++;
-            } else if (next == '<') {
-                // "\<" was produced by escaping an angle bracket.
+            // "\\<" is the only sequence escapeForMiniMessage produces. A doubled
+            // backslash in an admin-written line is their text and is left alone.
+            if (c == '\\' && i + 1 < value.length() && value.charAt(i + 1) == '<') {
                 out.append('<');
                 i++;
             } else {
-                // Not a sequence this class produces: leave it untouched.
                 out.append(c);
             }
         }
@@ -119,18 +110,20 @@ public final class Text {
      * escaped first so an attacker cannot pre-arm one.
      */
     public static String escapeForMiniMessage(String value) {
-        if (value == null || value.isEmpty()) {
+        if (value == null || value.isEmpty() || value.indexOf('<') < 0) {
             return value;
         }
-        if (value.indexOf('<') < 0 && value.indexOf('\\') < 0) {
-            return value;
-        }
-        // The backslash is doubled first, and unconditionally. Leaving it alone when
-        // the value happens to contain no '<' would stop
-        // {@link #unescapeMiniMessage(String)} from being the exact inverse - it cannot
-        // tell an undoubled backslash from a doubled one - and a value ending in a
-        // single backslash would escape the language file's own next tag.
-        return value.replace("\\", "\\\\").replace("<", "\\<");
+        // Only '<' is rewritten. A backslash is left exactly as it is, which is what
+        // keeps unescapeMiniMessage able to be its exact inverse - the moment this
+        // method also rewrites backslashes, the inverse has to guess whether a doubled
+        // backslash came from here or from an admin's language file, and for a value
+        // without any '<' it guesses wrong.
+        //
+        // The cost is narrow and accepted: a value ending in a backslash meets the next
+        // tag as "\<", MiniMessage reads the bracket as literal and drops the
+        // backslash. The text is still inert - that is the security property - only the
+        // trailing backslash is not shown. A Minecraft name cannot contain one.
+        return value.replace("<", "\\<");
     }
 
     public static String applyPairs(String raw, String... keyValuePairs) {
@@ -167,7 +160,6 @@ public final class Text {
         return out.toString();
     }
 
-    /** Renders a Component back to a legacy string (used for logging and plain-text fallbacks). */
     /**
      * Renders a string as legacy ({@code &a}) text, skipping the MiniMessage
      * auto-detection that {@link #parse} does.

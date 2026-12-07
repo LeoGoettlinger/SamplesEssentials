@@ -15,6 +15,13 @@ dependencies {
     // Provided by the server at runtime - never bundled into the jar.
     // 26.2.build.+ resolves to the newest stable Paper 26.2 build.
     compileOnly("io.papermc.paper:paper-api:26.2.build.+")
+
+    // Tests. The Adventure/Paper artifacts the main sources compile against are
+    // compileOnly, so the test classpath has to repeat them.
+    testImplementation(platform("org.junit:junit-bom:5.11.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation("io.papermc.paper:paper-api:26.2.build.+")
 }
 
 // Vault's economy interfaces are mirrored in stubs/src (compile-time only,
@@ -29,6 +36,15 @@ java {
     // Paper 26.x requires Java 25 - the paper-api artifact itself is only
     // consumable by a JVM-25 toolchain, and the server runs on Java 25.
     toolchain.languageVersion.set(JavaLanguageVersion.of(25))
+}
+
+tasks.test {
+    useJUnitPlatform()
+    testLogging {
+        // A red build has to say which assertion failed, without a downloaded report.
+        events("failed", "skipped")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
 
 tasks.withType<JavaCompile>().configureEach {

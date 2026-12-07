@@ -326,13 +326,16 @@ public final class BountyModule extends EssentialsModule implements Listener {
             }
             if (head.getItemMeta() != null) {
                 ItemMeta meta = head.getItemMeta();
+                // The stored name is whatever an earlier bounty recorded, so it is
+                // treated like any other value rather than assumed to be a clean name.
+                String shownName = Text.escapeForMiniMessage(targetName(entry.getKey()));
                 meta.displayName(Text.parse(cfgString("gui.head-name", "&#00fc88%name%")
-                        .replace("%name%", targetName(entry.getKey()))));
+                        .replace("%name%", shownName)));
                 List<net.kyori.adventure.text.Component> lore = new ArrayList<>();
                 for (String line : cfgStringList("gui.head-lore")) {
                     lore.add(Text.parse(line
                             .replace("%bounty%", formatAmount(entry.getValue()))
-                            .replace("%name%", targetName(entry.getKey()))));
+                            .replace("%name%", shownName)));
                 }
                 meta.lore(lore);
                 head.setItemMeta(meta);
