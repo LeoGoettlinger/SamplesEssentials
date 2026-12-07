@@ -537,6 +537,13 @@ public final class AfkZoneModule extends EssentialsModule implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         selections.remove(event.getPlayer().getUniqueId());
+        // Logging out while standing in an AFK zone never runs the zone-exit path,
+        // so the bar entry (and the tracked seconds) stayed behind for good.
+        UUID quitter = event.getPlayer().getUniqueId();
+        for (Zone zone : zones.values()) {
+            zone.removeBar(quitter);
+            zone.seconds.remove(quitter);
+        }
     }
 
     @EventHandler

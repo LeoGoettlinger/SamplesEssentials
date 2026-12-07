@@ -528,6 +528,23 @@ public final class JobsModule extends EssentialsModule implements Listener {
         handle(event.getPlayer(), "smelt", event.getItemType().name().toLowerCase(Locale.ROOT));
     }
 
+    /**
+     * Boss bars are client state held per player and removed again by a delayed task
+     * 60 ticks after the last experience gain. A player who logs out inside that
+     * window never reaches it, so the entry stayed in the map for the rest of the
+     * session - one leaked bar per logout during active play.
+     *
+     * <p>The progress map is deliberately left alone: it is the persistence cache and
+     * is written out whole, so dropping an entry between saves would lose levels.
+     */
+    @EventHandler
+    public void onQuit(org.bukkit.event.player.PlayerQuitEvent event) {
+        BossBar bar = bossBars.remove(event.getPlayer().getUniqueId());
+        if (bar != null) {
+            event.getPlayer().hideBossBar(bar);
+        }
+    }
+
     /* ------------------------------------------------------------------ */
     /* command                                                            */
     /* ------------------------------------------------------------------ */
