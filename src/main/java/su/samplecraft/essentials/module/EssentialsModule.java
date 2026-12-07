@@ -36,7 +36,12 @@ public abstract class EssentialsModule {
 
     private final List<Runnable> disableHooks = new ArrayList<>();
     private final List<Listener> listeners = new ArrayList<>();
-    private final List<BukkitTask> tasks = new ArrayList<>();
+    /**
+     * Task handles, cancelled on disable. Copy-on-write because a running task may
+     * schedule the next one (a repeat callback calling syncLater) while disable() is
+     * iterating the same list - a plain ArrayList throws there.
+     */
+    private final List<BukkitTask> tasks = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final List<PluginCommand> executors = new ArrayList<>();
     private YamlConfiguration config;
     private boolean enabled;
@@ -471,6 +476,12 @@ public abstract class EssentialsModule {
     /* ------------------------------------------------------------------ */
 
     protected void listen(Listener listener) {
+        // Registering the same listener twice makes every event fire twice for this
+        // module - doubled rewards, doubled experience, doubled anything a handler
+        // pays out. Cheaper to guard than to chase the symptom later.
+        if (listener == null || listeners.contains(listener)) {
+            return;
+        }
         plugin.getServer().getPluginManager().registerEvents(listener, plugin);
         listeners.add(listener);
     }
@@ -498,12 +509,43 @@ public abstract class EssentialsModule {
         executors.clear();
     }
 
-    protected BukkitTask sync(Runnable r) {
-        return plugin.getServer().getScheduler().runTask(plugin, r);
+    /**
+     * Drops tasks that were cancelled or already finished.
+     *
+     * <p>Every scheduled callback lands in the tasks list so disable() can cancel it.
+     * One-shot callbacks - a boss bar hiding itself 60 ticks later, a delayed reward -
+     * are frequent, and without this the list keeps a reference to every task ever
+     * scheduled for the life of the module.
+     */
+    private void pruneFinishedTasks() {
+        tasks.removeIf(task -> {
+            try {
+                return task.isCancelled();
+            } catch (Throwable ignored) {
+                return false;
+            }
+        });
     }
 
+    /**
+     * Runs once on the next tick. Tracked like the repeating tasks: a reload disables
+     * and re-enables in the same tick, and an untracked callback then fires against a
+     * module that has been torn down and rebuilt in between (or has shut a menu the
+     * callback now closes again).
+     */
+    protected BukkitTask sync(Runnable r) {
+        pruneFinishedTasks();
+        BukkitTask task = plugin.getServer().getScheduler().runTask(plugin, r);
+        tasks.add(task);
+        return task;
+    }
+
+    /** Runs once after a delay; cancelled if the module is disabled first. */
     protected BukkitTask syncLater(long ticks, Runnable r) {
-        return plugin.getServer().getScheduler().runTaskLater(plugin, r, ticks);
+        pruneFinishedTasks();
+        BukkitTask task = plugin.getServer().getScheduler().runTaskLater(plugin, r, ticks);
+        tasks.add(task);
+        return task;
     }
 
     /**
@@ -512,18 +554,24 @@ public abstract class EssentialsModule {
      * onDisableHook) - a reload that disables the module must not leave it ticking.
      */
     protected BukkitTask syncRepeat(long delayTicks, long periodTicks, Runnable r) {
+        pruneFinishedTasks();
         BukkitTask task = plugin.getServer().getScheduler()
                 .runTaskTimer(plugin, r, delayTicks, periodTicks);
         tasks.add(task);
         return task;
     }
 
+    /** Runs once off-thread; cancelled if the module is disabled first. */
     protected BukkitTask async(Runnable r) {
-        return plugin.getServer().getScheduler().runTaskAsynchronously(plugin, r);
+        pruneFinishedTasks();
+        BukkitTask task = plugin.getServer().getScheduler().runTaskAsynchronously(plugin, r);
+        tasks.add(task);
+        return task;
     }
 
     /** Async twin of {@link #syncRepeat}, cancelled on disable as well. */
     protected BukkitTask asyncRepeat(long delayTicks, long periodTicks, Runnable r) {
+        pruneFinishedTasks();
         BukkitTask task = plugin.getServer().getScheduler()
                 .runTaskTimerAsynchronously(plugin, r, delayTicks, periodTicks);
         tasks.add(task);
