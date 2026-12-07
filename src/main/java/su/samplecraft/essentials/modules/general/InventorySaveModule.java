@@ -49,6 +49,9 @@ public final class InventorySaveModule extends EssentialsModule {
                 PermissionDefault.OP);
         ensureDefaultFile("config.yml");
         reloadConfig();
+        // Files may have been added or removed while the module was off (a reload
+        // disables and re-enables it), so the cached listing starts empty.
+        invalidateIds();
         command("inventory", new InventoryCommand());
         onDisableHook(this::unbindCommands);
     }
@@ -69,6 +72,40 @@ public final class InventorySaveModule extends EssentialsModule {
         return id.matches("^[a-zA-Z0-9_]+$");
     }
 
+    /**
+     * Cached result of the directory listing, or {@code null} when it must be re-read.
+     *
+     * <p>Tab completion used to hit the disk on every keystroke: {@code /inventory load}
+     * plus a letter meant one {@code listFiles()} per key press, on the main thread, and
+     * the whole point of this module is to hold many inventories. The listing only
+     * changes through this class, so it is dropped on every write instead of being
+     * refreshed on a timer.
+     */
+    private volatile List<String> cachedIds;
+
+    private List<String> inventoryIds() {
+        List<String> ids = cachedIds;
+        if (ids != null) {
+            return ids;
+        }
+        List<String> fresh = new ArrayList<>();
+        File[] files = folder().listFiles((dir, name) -> name.endsWith(".yml"));
+        if (files != null) {
+            for (File file : files) {
+                fresh.add(file.getName().replace(".yml", ""));
+            }
+        }
+        fresh.sort(String::compareTo);
+        List<String> frozen = List.copyOf(fresh);
+        cachedIds = frozen;
+        return frozen;
+    }
+
+    /** Drops the cached listing; every path that adds or removes a file calls this. */
+    private void invalidateIds() {
+        cachedIds = null;
+    }
+
     private void saveInventory(String id, PlayerInventory inventory) {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("contents", Arrays.asList(inventory.getContents()));
@@ -77,6 +114,7 @@ public final class InventorySaveModule extends EssentialsModule {
         yaml.set("held-slot", inventory.getHeldItemSlot());
         try {
             yaml.save(fileFor(id));
+            invalidateIds();
         } catch (Exception e) {
             plugin.getLogger().warning("Could not save inventory " + id + ": " + e.getMessage());
         }
@@ -226,20 +264,16 @@ public final class InventorySaveModule extends EssentialsModule {
                 reply(sender, "not-found", "id", args[1]);
                 return;
             }
+            invalidateIds();
             reply(sender, "deleted", "id", args[1]);
         }
 
         private void list(CommandSender sender) {
-            File[] files = folder().listFiles((dir, name) -> name.endsWith(".yml"));
-            if (files == null || files.length == 0) {
+            List<String> ids = inventoryIds();
+            if (ids.isEmpty()) {
                 reply(sender, "list-empty");
                 return;
             }
-            List<String> ids = new ArrayList<>();
-            for (File file : files) {
-                ids.add(file.getName().replace(".yml", ""));
-            }
-            ids.sort(String::compareTo);
             reply(sender, "list-header", "count", String.valueOf(ids.size()));
             sender.sendMessage(Text.parse(msg("list-entry", "ids", String.join(", ", ids))));
         }
@@ -252,15 +286,7 @@ public final class InventorySaveModule extends EssentialsModule {
             }
             if (args.length == 2 && !args[0].equalsIgnoreCase("save")
                     && !args[0].equalsIgnoreCase("list")) {
-                File[] files = folder().listFiles((dir, name) -> name.endsWith(".yml"));
-                if (files == null) {
-                    return List.of();
-                }
-                List<String> ids = new ArrayList<>();
-                for (File file : files) {
-                    ids.add(file.getName().replace(".yml", ""));
-                }
-                return ids;
+                return inventoryIds();
             }
             return List.of();
         }

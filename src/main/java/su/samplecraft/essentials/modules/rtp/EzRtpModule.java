@@ -137,7 +137,10 @@ public final class EzRtpModule extends EssentialsModule implements Listener {
     private net.kyori.adventure.text.Component rtMsg(String key, String... kv) {
         String raw = msg(key, kv);
         if (cfgBool("messages.force-legacy-colors", false)) {
-            return su.samplecraft.essentials.util.Text.LEGACY.deserialize(raw);
+            // Still through Text, never a bare serializer: Text.parse applies the
+            // escaping rules to the values and undoes them again on the legacy path.
+            // Serialising here directly left a name containing '<' rendered as "\<".
+            return su.samplecraft.essentials.util.Text.legacy(raw);
         }
         return su.samplecraft.essentials.util.Text.parse(raw);
     }

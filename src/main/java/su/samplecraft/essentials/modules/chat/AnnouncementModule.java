@@ -142,7 +142,9 @@ public final class AnnouncementModule extends EssentialsModule {
         sender.sendMessage(msgComponent("header", "count", String.valueOf(cfgStringList("announcements").size())));
         List<String> list = cfgStringList("announcements");
         for (int i = 0; i < list.size(); i++) {
-            sender.sendMessage(Text.MINI.deserialize("<gray>" + i + "<dark_gray>: <white>" + list.get(i)));
+            // Text.parse, not MINI directly: an announcement written with legacy '&'
+            // codes has to be recognised as legacy instead of being fed to MiniMessage.
+            sender.sendMessage(Text.parse("<gray>" + i + "<dark_gray>: <white>" + list.get(i)));
         }
         return true;
     }

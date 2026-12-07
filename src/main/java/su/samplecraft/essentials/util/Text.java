@@ -3,11 +3,8 @@ package su.samplecraft.essentials.util;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import org.bukkit.command.CommandSender;
 
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -49,12 +46,6 @@ public final class Text {
             // "%02d:%02d" would otherwise read as the placeholder "%02d%".
             "\\{([a-zA-Z0-9_-]+)}|%([a-zA-Z][a-zA-Z0-9_-]*)%");
 
-    /** Placeholder resolver so callers never build ad-hoc string replaces. */
-    @FunctionalInterface
-    public interface Placeholder {
-        String value(String key);
-    }
-
     private Text() {
     }
 
@@ -73,7 +64,7 @@ public final class Text {
         }
         // Legacy strings never see MiniMessage, so the escape has to be undone here -
         // otherwise a player called "<red>" would show up as "\<red>" in chat.
-        return LEGACY.deserialize(unescapeMiniMessage(raw));
+        return legacy(raw);
     }
 
     /**
@@ -142,35 +133,6 @@ public final class Text {
         return value.replace("\\", "\\\\").replace("<", "\\<");
     }
 
-    /** Replaces {@code {key}} tokens with the resolver's values. */
-    public static String apply(String raw, Placeholder resolver) {
-        if (raw == null || raw.indexOf('{') < 0) {
-            return raw;
-        }
-        String out = raw;
-        int guard = 0;
-        int start;
-        while ((start = out.indexOf('{', 0)) >= 0 && guard++ < 100) {
-            int end = out.indexOf('}', start);
-            if (end < 0) {
-                break;
-            }
-            String key = out.substring(start + 1, end);
-            String value = resolver.value(key);
-            if (value == null) {
-                break; // unknown token: stop, keep the rest as-is
-            }
-            // replace this exact occurrence, then restart the scan after it. The value
-            // is escaped the same way applyPairs does it, so the resolver cannot
-            // introduce a tag either.
-            out = out.substring(0, start) + escapeForMiniMessage(value) + out.substring(end + 1);
-            // if the value itself contains braces we continue after the inserted value
-            // to avoid replacing into user content:
-            // (guard counter protects against pathological chains)
-        }
-        return out;
-    }
-
     public static String applyPairs(String raw, String... keyValuePairs) {
         if (raw == null) {
             return "";
@@ -205,34 +167,22 @@ public final class Text {
         return out.toString();
     }
 
-    /** Colours are already applied inside {@link Component}s, so this is just a convenience. */
-    public static void send(CommandSender to, String raw) {
-        if (to != null) {
-            to.sendMessage(parse(raw));
-        }
-    }
-
-    public static void send(CommandSender to, String raw, String... kv) {
-        if (to != null) {
-            to.sendMessage(parse(applyPairs(raw, kv)));
-        }
-    }
-
-    public static void send(CommandSender to, Component component) {
-        if (to != null) {
-            to.sendMessage(component);
-        }
-    }
-
-    public static List<Component> parseAll(List<String> raw) {
-        List<Component> out = new ArrayList<>(raw.size());
-        for (String s : raw) {
-            out.add(parse(s));
-        }
-        return out;
-    }
-
     /** Renders a Component back to a legacy string (used for logging and plain-text fallbacks). */
+    /**
+     * Renders a string as legacy ({@code &a}) text, skipping the MiniMessage
+     * auto-detection that {@link #parse} does.
+     *
+     * <p>For servers that set a "always legacy" option in a module config. The value
+     * escaping is still undone - going straight to a serializer here would show a
+     * player name containing brackets as {@code \<name>}.
+     */
+    public static Component legacy(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return Component.empty();
+        }
+        return LEGACY.deserialize(unescapeMiniMessage(raw));
+    }
+
     public static String plain(Component component) {
         return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
                 .serialize(component);

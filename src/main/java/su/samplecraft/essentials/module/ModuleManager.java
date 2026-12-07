@@ -131,7 +131,7 @@ public final class ModuleManager {
                     "locale", plugin.getLang().locale()));
             for (EssentialsModule module : modules.values()) {
                 String state = module.isEnabled() ? "<green>[ON ]" : "<red>[OFF]";
-                sender.sendMessage(su.samplecraft.essentials.util.Text.MINI.deserialize(
+                sender.sendMessage(su.samplecraft.essentials.util.Text.parse(
                         state + " <gray>" + module.getCategoria() + "<dark_gray>/<white>" + module.getName()
                                 + "<dark_gray> - <gray>" + module.getDescription()));
             }
@@ -142,7 +142,7 @@ public final class ModuleManager {
                 sender.sendMessage(plugin.getLang().component("modules-header", "categoria", categoria));
                 for (EssentialsModule module : modulesIn(categoria)) {
                     String state = module.isEnabled() ? "<green>ON " : "<red>OFF";
-                    sender.sendMessage(su.samplecraft.essentials.util.Text.MINI.deserialize(
+                    sender.sendMessage(su.samplecraft.essentials.util.Text.parse(
                             "  " + state + " <white>" + module.getName() + "<dark_gray> ("
                                     + module.getLegacySource() + ")"));
                 }
