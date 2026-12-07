@@ -337,12 +337,19 @@ public final class TradeModule extends EssentialsModule implements Listener {
         if (trade.secondMoney > 0) {
             Money.give(economy, first, trade.secondMoney * (1 - taxRate()));
         }
-        int firstXp = trade.firstXp;
-        int secondXp = trade.secondXp;
-        first.giveExp(-firstXp);
-        second.giveExp(firstXp);
-        second.giveExp(-secondXp);
-        first.giveExp(secondXp);
+        // The offer was clamped when it was set, but experience can drop in between
+        // (death, enchanting). Paying from an empty bar would leave a negative total,
+        // so each side is capped at what it actually still has right now.
+        int firstXp = Math.min(trade.firstXp, Math.max(0, first.getTotalExperience()));
+        int secondXp = Math.min(trade.secondXp, Math.max(0, second.getTotalExperience()));
+        if (firstXp > 0) {
+            first.giveExp(-firstXp);
+            second.giveExp(firstXp);
+        }
+        if (secondXp > 0) {
+            second.giveExp(-secondXp);
+            first.giveExp(secondXp);
+        }
 
         List<ItemStack> toFirst = new ArrayList<>(trade.secondItems.values());
         List<ItemStack> toSecond = new ArrayList<>(trade.firstItems.values());
@@ -368,28 +375,91 @@ public final class TradeModule extends EssentialsModule implements Listener {
     }
 
     private void abort(Trade trade, String reason) {
+        abort(trade, reason, null);
+    }
+
+    /**
+     * Aborts a trade, handing every escrowed stack back.
+     *
+     * @param quitting an instance that is still usable even though
+     *                 {@code getPlayer(uuid)} may already return null (the quit event
+     *                 fires while the player is being removed); its items are handed
+     *                 back through this reference instead of being dropped on the floor
+     *                 of a vanished player or lost outright.
+     */
+    private void abort(Trade trade, String reason, Player quitting) {
         if (trade.finishing) {
             return;
         }
         trade.finishing = true;
-        Player first = plugin.getServer().getPlayer(trade.first);
-        Player second = plugin.getServer().getPlayer(trade.second);
+        Player first = resolve(trade.first, quitting);
+        Player second = resolve(trade.second, quitting);
         clearViewers(trade);
         if (first != null) {
-            giveBack(first, trade.firstItems.values());
+            returnItems(first, trade.firstItems.values());
             if (reason != null && !reason.isBlank()) {
                 first.sendMessage(Text.parse(reason));
             }
+        } else {
+            dropAt(trade.first, trade, trade.firstItems.values());
         }
         if (second != null) {
-            giveBack(second, trade.secondItems.values());
+            returnItems(second, trade.secondItems.values());
             if (reason != null && !reason.isBlank()) {
                 second.sendMessage(Text.parse(reason));
             }
+        } else {
+            dropAt(trade.second, trade, trade.secondItems.values());
         }
         trades.remove(trade);
         tradesByPlayer.remove(trade.first);
         tradesByPlayer.remove(trade.second);
+    }
+
+    /** The live player for a uuid, preferring a reference we were handed directly. */
+    private Player resolve(UUID id, Player fallback) {
+        if (fallback != null && fallback.getUniqueId().equals(id)) {
+            return fallback;
+        }
+        return plugin.getServer().getPlayer(id);
+    }
+
+    /**
+     * Hands stacks back, or - when the owner is gone - leaves them in a chest-style
+     * drop at the trade location so they are not destroyed. Logged loudly because it
+     * means somebody lost a trade they were not present for.
+     */
+    private void dropAt(UUID owner, Trade trade, Iterable<ItemStack> items) {
+        List<ItemStack> stacks = new ArrayList<>();
+        for (ItemStack item : items) {
+            if (item != null && item.getType() != org.bukkit.Material.AIR) {
+                stacks.add(item.clone());
+            }
+        }
+        if (stacks.isEmpty()) {
+            return;
+        }
+        // Where this side stood when the trade opened - Inventory has no location of
+        // its own, and the trade inventory is not a block anyone can walk back to.
+        org.bukkit.Location where = trade.startLocations.get(owner);
+        org.bukkit.World world = where == null ? null : where.getWorld();
+        if (world == null) {
+            world = plugin.getServer().getWorlds().isEmpty()
+                    ? null : plugin.getServer().getWorlds().get(0);
+            where = world == null ? null : world.getSpawnLocation();
+        }
+        plugin.getLogger().warning("Trade aborted while a player was offline - dropping "
+                + stacks.size() + " stack(s) at " + where);
+        if (where == null) {
+            // Last resort: never silently destroy the stacks.
+            for (ItemStack stack : stacks) {
+                plugin.getLogger().warning("  lost stack: " + stack.getType() + " x" + stack.getAmount());
+            }
+            return;
+        }
+        for (ItemStack stack : stacks) {
+            world.dropItemNaturally(where, stack);
+        }
     }
 
     /**
@@ -441,7 +511,7 @@ public final class TradeModule extends EssentialsModule implements Listener {
         return true;
     }
 
-    private void giveBack(Player player, Iterable<ItemStack> items) {
+    private void returnItems(Player player, Iterable<ItemStack> items) {
         for (ItemStack item : items) {
             for (ItemStack leftover : player.getInventory().addItem(item.clone()).values()) {
                 player.getWorld().dropItem(player.getLocation(), leftover);
@@ -772,7 +842,10 @@ public final class TradeModule extends EssentialsModule implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         Trade trade = tradesByPlayer.get(event.getPlayer().getUniqueId());
         if (trade != null) {
-            abort(trade, msg("partner-left"));
+            // Hand the quitting player in personally: by the time abort() runs,
+            // getPlayer(uuid) may already return null and their escrowed items would
+            // have been dropped onto a world they are no longer standing in.
+            abort(trade, msg("partner-left"), event.getPlayer());
         }
         requests.entrySet().removeIf(entry -> entry.getKey().equals(event.getPlayer().getUniqueId())
                 || entry.getValue().receiver().equals(event.getPlayer().getUniqueId()));
