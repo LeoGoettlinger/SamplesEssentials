@@ -214,10 +214,29 @@ public final class GravesModule extends EssentialsModule implements Listener {
         long created = System.currentTimeMillis();
         long time = Math.max(0, cfgLong("grave.time", 10800)) * 1000L;
         Player killer = player.getKiller();
+        // Vanilla would scatter the XP on the ground where it despawns. The record has
+        // carried an experience field all along, but nothing ever filled or paid it out.
+        int storedExp = 0;
+        if (cfgBool("grave.experience.store-in-grave", true)) {
+            double pct = cfgDouble("grave.experience.store", 1.0);
+            if (Double.isNaN(pct) || Double.isInfinite(pct)) {
+                pct = 1.0;
+            }
+            pct = Math.max(0.0, Math.min(1.0, pct));
+            int vanilla = event.getDroppedExp();
+            if (vanilla <= 0) {
+                // No drop listed (keepInventory or already cleared) - use the player's
+                // own experience instead, which is what the original computes.
+                vanilla = Math.round(player.getExp() * player.getExpToLevel()
+                        + experienceToReachLevel(player.getLevel()));
+            }
+            storedExp = (int) Math.round(vanilla * pct);
+            event.setDroppedExp(Math.max(0, vanilla - storedExp));
+        }
         GraveRecord record = new GraveRecord(id, player.getUniqueId(), player.getName(),
                 graveLocation.getWorld().getName(), graveLocation.getBlockX(), graveLocation.getBlockY(),
                 graveLocation.getBlockZ(), created, time <= 0 ? Long.MAX_VALUE : created + time,
-                killer == null ? null : killer.getUniqueId(), killer == null ? null : killer.getName(), 0);
+                killer == null ? null : killer.getUniqueId(), killer == null ? null : killer.getName(), storedExp);
         graves.put(id, record);
         inventories.put(id, drops);
         event.getDrops().clear();
@@ -468,6 +487,11 @@ public final class GravesModule extends EssentialsModule implements Listener {
             leftovers.addAll(overflow);
         }
         removeGrave(record, false);
+        // Only the owner gets the experience back; a stranger looting an empty grave
+        // was paid it before, and an entirely empty grave skipped the payout.
+        if (player.getUniqueId().equals(record.owner())) {
+            giveExperience(player, record);
+        }
         if (leftovers.isEmpty()) {
             return;
         }
@@ -502,6 +526,30 @@ public final class GravesModule extends EssentialsModule implements Listener {
         for (ItemStack item : leftover.values()) {
             player.getWorld().dropItemNaturally(player.getLocation(), item);
         }
+    }
+
+    /** Total XP required to reach {@code level} from zero, vanilla formula. */
+    private static int experienceToReachLevel(int level) {
+        if (level <= 0) {
+            return 0;
+        }
+        if (level <= 16) {
+            return level * level + 6 * level;
+        }
+        if (level <= 31) {
+            return (int) (2.5 * level * level - 40.5 * level + 360);
+        }
+        return (int) (4.5 * level * level - 162.5 * level + 2220);
+    }
+
+    /** Pays the experience a grave holds back to the player who looted it. */
+    private void giveExperience(Player player, GraveRecord record) {
+        int exp = record.experience();
+        if (exp <= 0) {
+            return;
+        }
+        player.giveExp(exp);
+        player.sendMessage(msgComponent("grave-experience", "amount", String.valueOf(exp)));
     }
 
     /** The armour slot an item belongs in, or null when it is not armour. */
@@ -561,6 +609,10 @@ public final class GravesModule extends EssentialsModule implements Listener {
                 Player online = owner;
                 sync(() -> {
                     removeGrave(record, true);
+                    // Items hit the floor above; experience cannot be dropped as an
+                    // entity, so an online owner gets it back directly. An offline one
+                    // still loses it, matching the original.
+                    giveExperience(online, record);
                     online.sendMessage(msgComponent("grave-expired"));
                 });
             } else {
@@ -610,6 +662,7 @@ public final class GravesModule extends EssentialsModule implements Listener {
             if (items != null) {
                 giveItems(player, items);
             }
+            giveExperience(player, record); // walk-over is owner-gated above
             player.sendMessage(msgComponent("grave-looted"));
         });
     }
@@ -638,6 +691,9 @@ public final class GravesModule extends EssentialsModule implements Listener {
             if (autoLoot) {
                 event.getPlayer().sendMessage(msgComponent("grave-looted"));
             }
+        }
+        if (record.owner().equals(event.getPlayer().getUniqueId())) {
+            giveExperience(event.getPlayer(), record);
         }
     }
 

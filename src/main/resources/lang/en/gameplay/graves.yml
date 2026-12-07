@@ -17,3 +17,4 @@ grave-too-full: "{prefix}<yellow>Your grave holds more items than one inventory 
 grave-help-header: "{prefix}<white>Grave commands:"
 reloaded: "{prefix}<green>Grave configuration reloaded."
 grave-in-use: "{prefix}<red>Somebody else is already looting this grave."
+grave-experience: "{prefix}<green>You recovered <white>%amount%<green> experience."

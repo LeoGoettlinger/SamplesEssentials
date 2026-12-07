@@ -12,6 +12,11 @@ grave:
   replace-oldest: false
   # Fallback: place a grave at the death location even if it is not safe to build on
   ground: true
+  # Keep the player's experience in the grave instead of scattering it on the ground.
+  # store = fraction of the dropped XP that goes into the grave (1.0 = all of it).
+  experience:
+    store-in-grave: true
+    store: 1.0
   void: true
   lava-top: true
   water-bottom: true
