@@ -43,43 +43,36 @@ Note: Recompile with -Xlint:deprecation for details.
 > Task :classes
 > Task :jar
 > Task :assemble
+> Task :compileTestJava
+> Task :processTestResources NO-SOURCE
+> Task :testClasses
 
-> Task :compileTestJava FAILED
-/home/runner/work/SamplesEssentials/SamplesEssentials/src/test/java/su/samplecraft/essentials/util/RequirementsTest.java:22: error: cannot find symbol
-    @Nested
-     ^
-  symbol:   class Nested
-  location: class RequirementsTest
-/home/runner/work/SamplesEssentials/SamplesEssentials/src/test/java/su/samplecraft/essentials/util/RequirementsTest.java:65: error: cannot find symbol
-    @Nested
-     ^
-  symbol:   class Nested
-  location: class RequirementsTest
-2 errors
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1796667068213.json
+> Task :test
+
+JobProgressTest > guards > a null requirement is ignored FAILED
+    org.opentest4j.AssertionFailedError: nothing may be added without a requirement ==> expected: <1.0> but was: <0.0>
+        at app//org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+        at app//org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+        at app//org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+        at app//org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:86)
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:1024)
+        at app//su.samplecraft.essentials.util.JobProgressTest$Guards.nullRequirement(JobProgressTest.java:226)
+
+137 tests completed, 1 failed
+
+> Task :test FAILED
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/gradle-1796667192221.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/SamplesEssentials/SamplesEssentials/build/reports/problems/problems-report.html
 
 FAILURE: Build failed with an exception.
 
 * What went wrong:
-Execution failed for task ':compileTestJava'.
-> Compilation failed; see the compiler output below.
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/test/java/su/samplecraft/essentials/util/RequirementsTest.java:22: error: cannot find symbol
-      @Nested
-       ^
-    symbol:   class Nested
-    location: class RequirementsTest
-  /home/runner/work/SamplesEssentials/SamplesEssentials/src/test/java/su/samplecraft/essentials/util/RequirementsTest.java:65: error: cannot find symbol
-      @Nested
-       ^
-    symbol:   class Nested
-    location: class RequirementsTest
-  2 errors
+Execution failed for task ':test'.
+> There were failing tests. See the report at: file:///home/runner/work/SamplesEssentials/SamplesEssentials/build/reports/tests/test/index.html
 
 * Try:
-> Check your code and dependencies to fix the compilation error(s)
 > Run with --scan to get full insights from a Build Scan (powered by Develocity).
 
-BUILD FAILED in 1m 7s
-4 actionable tasks: 4 executed
+BUILD FAILED in 40s
+5 actionable tasks: 5 executed
