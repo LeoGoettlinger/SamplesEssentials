@@ -218,7 +218,9 @@ class TextTest {
         void noPairsReturnsRaw() {
             assertEquals("%player%", Text.applyPairs("%player%"));
             assertEquals("plain", Text.applyPairs("plain"));
-            assertNull(Text.applyPairs(null));
+            // A null template renders as nothing - the method never returns null, so
+            // callers can pass the result straight into parse().
+            assertEquals("", Text.applyPairs(null));
             assertEquals("", Text.applyPairs(null, "a", "b"));
         }
 
@@ -326,11 +328,15 @@ class TextTest {
             assertEquals("", Text.plain(Text.legacy("")));
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"&aHallo", "<red>Hallo", "plain"})
+        @ParameterizedTest(name = "[{index}] {0} -> {1}")
+        @CsvSource({
+                "&aHallo, Hallo",
+                "<red>Hallo, Hallo",
+                "plain, plain",
+        })
         @DisplayName("stripColors removes the formatting but keeps the words")
-        void stripColorsRemovesFormatting(String raw) {
-            assertEquals("Hallo", Text.stripColors(raw));
+        void stripColorsRemovesFormatting(String raw, String expected) {
+            assertEquals(expected, Text.stripColors(raw));
         }
 
         @Test
