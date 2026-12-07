@@ -795,7 +795,8 @@ public final class GravesModule extends EssentialsModule implements Listener {
                         player.sendMessage(msgComponent("grave-world-missing", "world", record.world()));
                         return true;
                     }
-                    player.teleportAsync(new Location(world, record.x() + 0.5, record.y() + 1, record.z() + 0.5))
+                    player.teleportAsync(safeTeleportTarget(
+                            new Location(world, record.x() + 0.5, record.y() + 1, record.z() + 0.5)))
                             .thenAccept(success -> {
                                 if (Boolean.TRUE.equals(success)) {
                                     player.sendMessage(msgComponent("grave-teleported"));

@@ -240,7 +240,8 @@ public final class HomesModule extends EssentialsModule implements Listener {
             player.sendMessage(msgComponent("world-not-loaded", "world", home.world()));
             return;
         }
-        Location target = new Location(world, home.x(), home.y(), home.z(), home.yaw(), home.pitch());
+        Location target = safeTeleportTarget(
+                new Location(world, home.x(), home.y(), home.z(), home.yaw(), home.pitch()));
         if (player.hasPermission("samplese.homes.cooldown.bypass") || cfgInt("teleport-cooldown", 5) <= 0) {
             player.teleportAsync(target);
             player.sendMessage(msgComponent("teleport-success", "name", home.name()));

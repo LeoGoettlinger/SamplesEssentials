@@ -185,7 +185,7 @@ public final class WarpsModule extends EssentialsModule {
                 send(player, "warp-missing-world", "warp", id);
                 continue;
             }
-            player.teleportAsync(location);
+            player.teleportAsync(safeTeleportTarget(location));
             send(player, "teleported", "warp", id);
         }
     }
@@ -199,7 +199,7 @@ public final class WarpsModule extends EssentialsModule {
         }
         int warmup = Math.max(0, cfgInt("warmup-seconds", 0));
         if (warmup <= 0 || target != sender) {
-            target.teleportAsync(location);
+            target.teleportAsync(safeTeleportTarget(location));
             send(sender, "teleported", "warp", lowered);
             return;
         }

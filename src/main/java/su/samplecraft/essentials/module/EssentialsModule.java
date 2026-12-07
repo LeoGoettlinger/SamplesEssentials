@@ -249,6 +249,113 @@ public abstract class EssentialsModule {
         ownedViewTitles.add(fixed.isEmpty() ? title : fixed);
     }
 
+    /**
+     * Nudges a stored teleport target onto solid, breathable ground.
+     *
+     * <p>Homes, warps and grave positions are saved coordinates. The world moves on
+     * around them: a block gets placed into the spot, lava flows in, a chunk is
+     * regenerated. Teleporting there verbatim buries the player in a wall or drops them
+     * into lava - and dying costs them their inventory.
+     *
+     * <p>Unlike the random-teleport search this never rejects a target: it looks for the
+     * nearest standing position (up first, then down) and, if the column is hopeless,
+     * falls back to the surface at those coordinates. A home is still reachable.
+     *
+     * @return a safe location in the same world, or the argument itself when the world
+     *         is missing and nothing can be resolved.
+     */
+    protected static org.bukkit.Location safeTeleportTarget(org.bukkit.Location target) {
+        if (target == null) {
+            return null;
+        }
+        org.bukkit.World world = target.getWorld();
+        if (world == null) {
+            return target;
+        }
+        int x = target.getBlockX();
+        int y = target.getBlockY();
+        int z = target.getBlockZ();
+        int minY = world.getMinHeight() + 1;
+        int maxY = world.getMaxHeight() - 2;
+
+        // The exact spot, then a few blocks up (the floor was built over), then down
+        // (the floor was removed).
+        for (int dy = 0; dy <= 4; dy++) {
+            org.bukkit.Location candidate = standingAt(world, x, y + dy, z, target);
+            if (candidate != null) {
+                return candidate;
+            }
+        }
+        for (int dy = 1; dy <= 8; dy++) {
+            if (y - dy < minY) {
+                break;
+            }
+            org.bukkit.Location candidate = standingAt(world, x, y - dy, z, target);
+            if (candidate != null) {
+                return candidate;
+            }
+        }
+
+        // Column is unusable (solid rock, deep lava, void): use the surface instead.
+        int surface = world.getHighestBlockYAt(x, z);
+        if (surface > minY && surface < maxY) {
+            org.bukkit.Location candidate = standingAt(world, x, surface, z, target);
+            if (candidate != null) {
+                return candidate;
+            }
+        }
+        // Nothing better available: at least keep the look direction and the world.
+        org.bukkit.Location fallback = target.clone();
+        fallback.setY(Math.max(minY, Math.min(maxY, y)));
+        return fallback;
+    }
+
+    /**
+     * A standing position at exactly (x, y, z): solid floor below, two free blocks at
+     * feet and head, and nothing immediately lethal there.
+     */
+    private static org.bukkit.Location standingAt(org.bukkit.World world, int x, int y, int z,
+                                                   org.bukkit.Location look) {
+        if (y <= world.getMinHeight() || y >= world.getMaxHeight() - 1) {
+            return null;
+        }
+        org.bukkit.block.Block feet = world.getBlockAt(x, y, z);
+        org.bukkit.block.Block head = world.getBlockAt(x, y + 1, z);
+        org.bukkit.block.Block floor = world.getBlockAt(x, y - 1, z);
+        if (!isPassable(feet) || !isPassable(head)) {
+            return null;
+        }
+        if (!floor.getType().isSolid() || isLethal(floor.getType())) {
+            return null;
+        }
+        if (isLethal(feet.getType()) || isLethal(head.getType())) {
+            return null;
+        }
+        return new org.bukkit.Location(world, x + 0.5, y, z + 0.5, look.getYaw(), look.getPitch());
+    }
+
+    /** Blocks a player can stand inside without suffocating. */
+    private static boolean isPassable(org.bukkit.block.Block block) {
+        org.bukkit.Material type = block.getType();
+        if (type.isAir()) {
+            return true;
+        }
+        // Sign posts, grass, snow layers and the like are walked through.
+        return !type.isSolid() && type != org.bukkit.Material.LAVA && type != org.bukkit.Material.WATER
+                && type != org.bukkit.Material.FIRE && type != org.bukkit.Material.SOUL_FIRE
+                && type != org.bukkit.Material.POWDER_SNOW && type != org.bukkit.Material.CACTUS
+                && type != org.bukkit.Material.MAGMA_BLOCK && type != org.bukkit.Material.SWEET_BERRY_BUSH;
+    }
+
+    /** Blocks that hurt or kill on contact. */
+    private static boolean isLethal(org.bukkit.Material type) {
+        return switch (type) {
+            case LAVA, FIRE, SOUL_FIRE, MAGMA_BLOCK, CACTUS, SWEET_BERRY_BUSH, POWDER_SNOW,
+                 CAMPFIRE, SOUL_CAMPFIRE, WITHER_ROSE -> true;
+            default -> false;
+        };
+    }
+
     protected abstract void onEnable();
 
     protected void onDisable() {
