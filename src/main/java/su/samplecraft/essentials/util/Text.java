@@ -45,7 +45,9 @@ public final class Text {
      * {@code {key}} or {@code %key%}.
      */
     private static final Pattern PLACEHOLDER = Pattern.compile(
-            "\\{([a-zA-Z0-9_-]+)}|%([a-zA-Z0-9_-]+)%");
+            // The % form must start with a letter. A printf template such as
+            // "%02d:%02d" would otherwise read as the placeholder "%02d%".
+            "\\{([a-zA-Z0-9_-]+)}|%([a-zA-Z][a-zA-Z0-9_-]*)%");
 
     /** Placeholder resolver so callers never build ad-hoc string replaces. */
     @FunctionalInterface
