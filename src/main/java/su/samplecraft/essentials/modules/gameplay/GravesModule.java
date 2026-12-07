@@ -8,6 +8,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.ArmorStand;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -142,6 +143,9 @@ public final class GravesModule extends EssentialsModule implements Listener {
                 }
             }
         }
+        // Remove stands whose grave no longer exists (or that a crash left behind)
+        // before spawning the current set. Runs before the first spawnHologram.
+        purgeOrphanHolograms();
         graves.values().forEach(this::spawnHologram);
     }
 
@@ -328,6 +332,77 @@ public final class GravesModule extends EssentialsModule implements Listener {
     /* hologram (GraveManager#createHologram)                             */
     /* ------------------------------------------------------------------ */
 
+    /** Removes tagged stands already standing at this grave (crash leftovers). */
+    private boolean removeStandsFor(GraveRecord record) {
+        World world = Bukkit.getWorld(record.world());
+        if (world == null) {
+            return false;
+        }
+        String id = record.id().toString();
+        boolean found = false;
+        org.bukkit.util.BoundingBox box = new org.bukkit.util.BoundingBox(
+                record.x() - 1, record.y() - 1, record.z() - 1,
+                record.x() + 2, record.y() + 5, record.z() + 2);
+        for (Entity entity : world.getNearbyEntities(box)) {
+            if (!(entity instanceof ArmorStand stand)
+                    || !stand.getPersistentDataContainer().has(hologramKey(), PersistentDataType.STRING)) {
+                continue;
+            }
+            if (id.equals(stand.getPersistentDataContainer().get(hologramKey(), PersistentDataType.STRING))) {
+                stand.remove();
+                found = true;
+            }
+        }
+        return found;
+    }
+
+    private org.bukkit.NamespacedKey hologramKey;
+
+    /** Lazily created so the module can be constructed before the plugin is enabled. */
+    private org.bukkit.NamespacedKey hologramKey() {
+        if (hologramKey == null) {
+            hologramKey = new org.bukkit.NamespacedKey(plugin, "grave_hologram");
+        }
+        return hologramKey;
+    }
+
+    /**
+     * Finds marker stands that carry our key and removes the ones whose grave is gone.
+     * Only chunks that are loaded get visited - an unloaded orphan is cleaned up the
+     * next time somebody walks through, which is the best a plugin can do without
+     * force-loading every chunk in the world.
+     */
+    private void purgeOrphanHolograms() {
+        if (!cfgBool("grave.hologram.enabled", true)) {
+            return;
+        }
+        int removed = 0;
+        for (World world : Bukkit.getWorlds()) {
+            for (Entity entity : world.getEntities()) {
+                if (!(entity instanceof ArmorStand stand) || !stand.isMarker()) {
+                    continue;
+                }
+                if (!stand.getPersistentDataContainer().has(hologramKey(), PersistentDataType.STRING)) {
+                    continue;
+                }
+                UUID graveId;
+                try {
+                    graveId = UUID.fromString(stand.getPersistentDataContainer()
+                            .get(hologramKey(), PersistentDataType.STRING));
+                } catch (IllegalArgumentException | NullPointerException malformed) {
+                    continue;
+                }
+                if (!graves.containsKey(graveId)) {
+                    stand.remove();
+                    removed++;
+                }
+            }
+        }
+        if (removed > 0) {
+            plugin.getLogger().info("Graves: removed " + removed + " orphaned hologram stand(s)");
+        }
+    }
+
     private void spawnHologram(GraveRecord record) {
         if (!cfgBool("grave.hologram.enabled", true)) {
             return;
@@ -336,6 +411,9 @@ public final class GravesModule extends EssentialsModule implements Listener {
         if (world == null) {
             return;
         }
+        // Clear any tagged stands a crash left at this grave, then build the current
+        // set. Without the sweep the survivors stay and the new stands stack on top.
+        removeStandsFor(record);
         double heightLine = cfgDouble("holo.height-line", cfgDouble("grave.hologram.height-line", 0.28));
         List<String> lines = cfgStringList("grave.hologram.line");
         if (lines.isEmpty()) {
@@ -360,6 +438,11 @@ public final class GravesModule extends EssentialsModule implements Listener {
                 entity.setSmall(true);
                 entity.setCustomNameVisible(true);
                 entity.customName(text);
+                // Identify our own stands. They are saved into the chunk, so after a
+                // hard stop they outlive us with nothing in memory pointing at them -
+                // and the next start would spawn a fresh set next to the old ones.
+                entity.getPersistentDataContainer().set(hologramKey(), PersistentDataType.STRING,
+                        record.id().toString());
             });
             stands.add(stand.getUniqueId());
             index++;
