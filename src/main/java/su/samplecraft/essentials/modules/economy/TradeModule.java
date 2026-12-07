@@ -99,7 +99,7 @@ public final class TradeModule extends EssentialsModule implements Listener {
             this.second = second.getUniqueId();
             this.inventory = Bukkit.createInventory(null, 54,
                     Text.parse(cfgString("gui.title", "&0Trading with: %player%")
-                            .replace("%player%", second.getName())));
+                            .replace("%player%", Text.escapeForMiniMessage(second.getName()))));
             ownView(plainTitleOf(cfgString("gui.title", "&0Trading with: %player%")));
         }
 
@@ -240,9 +240,10 @@ public final class TradeModule extends EssentialsModule implements Listener {
             lore.add(Text.parse(confirmed ? "&7Click to cancel your confirmation."
                     : "&7Click when you are happy with the trade."));
         } else if (owner != null) {
+            String ownerName = Text.escapeForMiniMessage(owner.getName());
             lore.add(Text.parse(confirmed
-                    ? "&7" + owner.getName() + " has confirmed."
-                    : "&7Waiting for " + owner.getName() + " to confirm."));
+                    ? "&7" + ownerName + " has confirmed."
+                    : "&7Waiting for " + ownerName + " to confirm."));
         }
         meta.lore(lore);
         icon.setItemMeta(meta);

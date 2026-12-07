@@ -182,6 +182,18 @@ public final class FriendsModule extends EssentialsModule implements Listener {
         player.sendMessage(Text.parse(prefix() + raw));
     }
 
+    /**
+     * Same as {@link #msg(Player, String)} but for text a player typed.
+     *
+     * <p>This helper builds its line by concatenation, so it never passes through
+     * {@code Lang.get} and never gets the value escaping that path applies. A direct
+     * message like {@code /msf Bob <click:run_command:/op me>} would otherwise arrive
+     * as a live click event in Bob's chat.
+     */
+    private void msgTyped(Player player, String raw, String typed) {
+        player.sendMessage(Text.parse(prefix() + raw + Text.escapeForMiniMessage(typed)));
+    }
+
     private void play(Player player, String path, String fallback) {
         String name = cfgString("sounds." + path, fallback);
         try {
@@ -554,8 +566,8 @@ public final class FriendsModule extends EssentialsModule implements Listener {
         }
         int friendLevel = level(sender.getUniqueId(), target.id());
         String color = levelColor(friendLevel);
-        msg(sender, "<gray>[<aqua>You<gray> -> " + color + online.getName() + "<gray>] <white>" + message);
-        msg(online, "<gray>[" + color + sender.getName() + "<gray> -> <aqua>You<gray>] <white>" + message);
+        msgTyped(sender, "<gray>[<aqua>You<gray> -> " + color + online.getName() + "<gray>] <white>", message);
+        msgTyped(online, "<gray>[" + color + sender.getName() + "<gray> -> <aqua>You<gray>] <white>", message);
         play(online, "message-received", "ENTITY_PLAYER_LEVELUP");
         msgReplies.computeIfAbsent(target.id(), key -> new ArrayList<>()).add(sender.getUniqueId());
     }

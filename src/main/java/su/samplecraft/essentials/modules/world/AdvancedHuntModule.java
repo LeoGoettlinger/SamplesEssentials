@@ -353,8 +353,12 @@ public final class AdvancedHuntModule extends EssentialsModule implements Listen
         reply(player, "found", "collection", collection.name,
                 "found", String.valueOf(keys.size()), "total", String.valueOf(total(collection.name)));
         for (String message : collection.messages) {
-            player.sendMessage(Text.parse(message.replace("%player%", player.getName())
-                    .replace("%collection%", collection.name)));
+            // Escape the substituted values: the collection name comes from a config an
+            // admin edits, but the same interpolation shape elsewhere carries player
+            // text - keeping one rule avoids the next copy getting it wrong.
+            player.sendMessage(Text.parse(message
+                    .replace("%player%", Text.escapeForMiniMessage(player.getName()))
+                    .replace("%collection%", Text.escapeForMiniMessage(collection.name))));
         }
         for (String command : collection.commands) {
             String parsed = command.replace("%player%", player.getName())

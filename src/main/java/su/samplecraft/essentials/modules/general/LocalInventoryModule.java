@@ -224,7 +224,7 @@ public final class LocalInventoryModule extends EssentialsModule {
             }
             Inventory inventory = Bukkit.createInventory(null, 54,
                     Text.parse(cfgString("admin-title", "&8Saved inventory: %player%")
-                            .replace("%player%", args[0])));
+                            .replace("%player%", Text.escapeForMiniMessage(args[0]))));
             // Deliberately NOT registered via ownView(): this view is an editable copy
             // that writes back on close, not a display menu.
             ItemStack[] main = read(target.getUniqueId(),
