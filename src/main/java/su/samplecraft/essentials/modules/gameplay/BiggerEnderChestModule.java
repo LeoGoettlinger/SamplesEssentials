@@ -103,6 +103,10 @@ public final class BiggerEnderChestModule extends EssentialsModule implements Li
             }
             openInventories.clear();
             viewing.clear();
+            // selector/picker state is per-view and the views are closed by disable()
+            cooldowns.clear();
+            selectorPages.clear();
+            selectorLists.clear();
             storage.save();
         });
         listen(this);

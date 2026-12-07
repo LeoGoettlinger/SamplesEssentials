@@ -68,6 +68,7 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
             return true;
         });
         onDisableHook(this::unbindCommands);
+        onDisableHook(this::releaseAllGrants);
         listen(this);
     }
 
@@ -144,6 +145,39 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
             player.setFlying(false);
             player.setAllowFlight(false);
         }
+    }
+
+    /**
+     * Takes back every flight grant this module handed out.
+     *
+     * <p>/samplese reload disables and re-enables in one tick. Without this the
+     * allow-flight flag set by the module stayed on the player while the module that
+     * knew it was ours was gone, so the next enable had no record to revoke and the
+     * player kept survival flight until they happened to walk into the area again.
+     */
+    private void releaseAllGrants() {
+        for (UUID id : new java.util.ArrayList<>(grantedFlight)) {
+            Player player = plugin.getServer().getPlayer(id);
+            if (player != null && player.getGameMode() != GameMode.CREATIVE
+                    && player.getGameMode() != GameMode.SPECTATOR) {
+                player.setFlying(false);
+                player.setAllowFlight(false);
+            }
+            if (player != null) {
+                stopVisualization(player);
+            }
+        }
+        // Cancel anything left over for players who already went offline.
+        for (org.bukkit.scheduler.BukkitTask task : visualizations.values()) {
+            try {
+                task.cancel();
+            } catch (Exception ignored) {
+                // scheduler already gone
+            }
+        }
+        visualizations.clear();
+        grantedFlight.clear();
+        boostsUsed.clear();
     }
 
     @EventHandler

@@ -113,6 +113,11 @@ public final class AuctionModule extends EssentialsModule implements Listener {
         onDisableHook(() -> {
             unbindCommands();
             save();
+            // Menu bookkeeping is per-view state. disable() closes the views, so these
+            // entries point at inventories nobody can see any more - and without this
+            // they piled up a little on every /samplese reload.
+            openModes.clear();
+            openMenus.clear();
         });
         listen(this);
         syncRepeat(1200L, 1200L, this::expireListings);

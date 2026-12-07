@@ -101,6 +101,8 @@ public final class RewardsModule extends EssentialsModule implements Listener {
         onDisableHook(() -> {
             unbindCommands();
             saveData();
+            // per-view menu state; the views themselves are closed by disable()
+            openGuis.clear();
         });
         listen(this);
         int refresh = Math.max(1, cfgInt("refresh-time", 1));

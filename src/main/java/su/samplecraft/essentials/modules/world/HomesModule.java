@@ -91,6 +91,19 @@ public final class HomesModule extends EssentialsModule implements Listener {
         onDisableHook(() -> {
             unbindCommands();
             saveAll();
+            // Everything below is per-session state for players that were doing
+            // something when the module went down. /samplese reload disables and
+            // re-enables in the same tick, so without this a pending countdown
+            // survives the reload and teleports the player to a target they aimed at
+            // before it - and the open-menu maps keep stale entries forever.
+            prompts.clear();
+            countdowns.clear();
+            pendingTeleports.clear();
+            pendingNames.clear();
+            lastCountdownSecond.clear();
+            menus.clear();
+            deletes.clear();
+            inventories.clear();
         });
         listen(this);
         syncRepeat(100L, 100L, this::tickCountdowns);

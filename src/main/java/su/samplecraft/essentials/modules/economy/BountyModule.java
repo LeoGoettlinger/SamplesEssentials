@@ -64,6 +64,10 @@ public final class BountyModule extends EssentialsModule implements Listener {
         onDisableHook(() -> {
             unbindCommands();
             storage.save();
+            // per-view menu state; the views themselves are closed by disable()
+            pages.clear();
+            sorts.clear();
+            pendingSearch.clear();
         });
         listen(this);
     }
