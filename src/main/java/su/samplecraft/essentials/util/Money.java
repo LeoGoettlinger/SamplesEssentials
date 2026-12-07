@@ -40,11 +40,37 @@ public final class Money {
         if (Double.isNaN(value) || Double.isInfinite(value) || value <= 0) {
             return null;
         }
+        // Anything at or above this cannot be rounded without the intermediate value
+        // overflowing a long, and round() would then return a different sum than the
+        // player typed. Refusing it here keeps the rest of the code simple.
+        if (value >= MAX_ROUNDABLE) {
+            return null;
+        }
         return value;
     }
 
+    /**
+     * Largest amount {@link #round(double)} can handle.
+     *
+     * <p>{@code Math.round} saturates at {@link Long#MAX_VALUE}, so {@code value * 100}
+     * must stay below it. One hundredth of that, with room to spare.
+     */
+    public static final double MAX_ROUNDABLE = Long.MAX_VALUE / 100.0;
+
     /** Rounds a parsed amount to two decimals, the precision every economy uses. */
     public static double round(double value) {
+        if (!Double.isFinite(value)) {
+            // Math.round(Infinity) has no long value to land on and throws. Callers
+            // only reach this with a value parse() approved, but a rounding helper that
+            // throws on one of its own doubles is a trap.
+            return value;
+        }
+        // Scaling first would overflow the long for large amounts and clamp the result
+        // to a different number. Past the limit the value already has no fractional
+        // part left at two decimals, so it is returned as it is.
+        if (Math.abs(value) >= MAX_ROUNDABLE) {
+            return value;
+        }
         return Math.round(value * 100.0) / 100.0;
     }
 
