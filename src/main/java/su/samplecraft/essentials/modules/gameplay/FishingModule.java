@@ -368,10 +368,18 @@ public final class FishingModule extends EssentialsModule implements Listener {
                 }
             } else if (reward.regionMatches(true, 0, "MONEY:", 0, 6)) {
                 double amount = safeDouble(reward.substring(6), 0);
-                var economy = plugin.getServer().getServicesManager()
-                        .getRegistration(net.milkbowl.vault.economy.Economy.class);
-                if (economy != null) {
-                    economy.getProvider().depositPlayer(player, amount);
+                if (amount > 0) {
+                    var economy = plugin.getServer().getServicesManager()
+                            .getRegistration(net.milkbowl.vault.economy.Economy.class);
+                    if (economy != null) {
+                        // The response is checked, not assumed: a refused deposit must
+                        // not read as having paid the player.
+                        var response = economy.getProvider().depositPlayer(player, amount);
+                        if (response == null || !response.transactionSuccess()) {
+                            plugin.getLogger().warning("Fishing reward payment of " + amount
+                                    + " failed for " + player.getName());
+                        }
+                    }
                 }
             } else if (reward.regionMatches(true, 0, "COMMAND:", 0, 8)) {
                 plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(),
@@ -390,7 +398,15 @@ public final class FishingModule extends EssentialsModule implements Listener {
 
     private static double safeDouble(String text, double def) {
         try {
-            return Double.parseDouble(text.trim());
+            double value = Double.parseDouble(text.trim());
+            // "NaN" and "Infinity" parse without an exception and would be handed
+            // straight to the economy, where they stop obeying every later check.
+            // Falling back to the caller's default keeps a typo in a reward line from
+            // paying an unusable amount.
+            if (!Double.isFinite(value)) {
+                return def;
+            }
+            return value;
         } catch (NumberFormatException e) {
             return def;
         }

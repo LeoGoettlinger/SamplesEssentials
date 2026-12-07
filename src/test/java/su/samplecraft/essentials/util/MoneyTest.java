@@ -236,6 +236,45 @@ class MoneyTest {
     }
 
     /* ------------------------------------------------------------------ */
+    /* isUsable                                                            */
+    /* ------------------------------------------------------------------ */
+
+    @Nested
+    @DisplayName("isUsable")
+    class Usable {
+
+        @Test
+        @DisplayName("rejects NaN, which slips past a plain comparison")
+        void rejectsNaN() {
+            // The reason this helper exists: every comparison against NaN is false, so
+            // "if (value <= 0) return;" does not catch it and it lands in a stored total.
+            assertFalse(Double.NaN <= 0, "precondition: NaN is not <= 0");
+            assertFalse(Money.isUsable(Double.NaN));
+        }
+
+        @ParameterizedTest(name = "[{index}] {0}")
+        @ValueSource(doubles = {Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY})
+        @DisplayName("rejects the infinities")
+        void rejectsInfinities(double value) {
+            assertFalse(Money.isUsable(value));
+        }
+
+        @ParameterizedTest(name = "[{index}] {0}")
+        @ValueSource(doubles = {0, -1, -0.01})
+        @DisplayName("rejects zero and negatives")
+        void rejectsNonPositive(double value) {
+            assertFalse(Money.isUsable(value));
+        }
+
+        @ParameterizedTest(name = "[{index}] {0}")
+        @ValueSource(doubles = {0.01, 1, 1000000})
+        @DisplayName("accepts a positive finite amount")
+        void acceptsPositive(double value) {
+            assertTrue(Money.isUsable(value));
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
     /* take                                                                */
     /* ------------------------------------------------------------------ */
 

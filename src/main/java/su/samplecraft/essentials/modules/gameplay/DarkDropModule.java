@@ -88,6 +88,11 @@ public final class DarkDropModule extends EssentialsModule implements Listener {
                     double x = Double.parseDouble(args[1]);
                     double y = Double.parseDouble(args[2]);
                     double z = Double.parseDouble(args[3]);
+                    // NaN and the infinities parse without an exception, and a Location
+                    // built from them blows up later in a chunk lookup instead of here.
+                    if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
+                        throw new NumberFormatException("not a finite coordinate");
+                    }
                     World world = args.length >= 5 ? plugin.getServer().getWorld(args[4]) : player.getWorld();
                     if (world == null) {
                         player.sendMessage(plugin.getLang().component("unknown-world", "world", args[4]));

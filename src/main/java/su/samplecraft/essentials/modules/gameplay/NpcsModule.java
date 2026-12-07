@@ -715,7 +715,12 @@ public final class NpcsModule extends EssentialsModule implements Listener {
                 return;
             }
             try {
-                npc.interactionCooldown = Math.max(0, Double.parseDouble(args[2]));
+                Double seconds = finiteDouble(args[2]);
+                if (seconds == null) {
+                    reply(sender, "usage", "usage", "/npc cooldown <name> <seconds>");
+                    return;
+                }
+                npc.interactionCooldown = Math.max(0, seconds);
             } catch (NumberFormatException e) {
                 reply(sender, "usage", "usage", "/npc cooldown <name> <seconds>");
                 return;
@@ -734,13 +739,38 @@ public final class NpcsModule extends EssentialsModule implements Listener {
                 return;
             }
             try {
-                npc.turnToPlayerDistance = Math.max(0, Double.parseDouble(args[2]));
+                Double distance = finiteDouble(args[2]);
+                if (distance == null) {
+                    reply(sender, "usage", "usage", "/npc turnToPlayer <name> <distance>");
+                    return;
+                }
+                npc.turnToPlayerDistance = Math.max(0, distance);
             } catch (NumberFormatException e) {
                 reply(sender, "usage", "usage", "/npc turnToPlayer <name> <distance>");
                 return;
             }
             save();
             reply(sender, "turn-set", "npc", npc.name, "value", args[2]);
+        }
+
+        /**
+         * Parses a numeric argument, rejecting {@code NaN} and the infinities.
+         *
+         * <p>{@link Double#parseDouble} accepts all three. They are worse here than a
+         * plain bad number because these fields are persisted: a NaN survives the save
+         * and comes back on the next start. Comparisons against NaN are always false,
+         * so e.g. an unlimited visibility range would quietly ignore the configured
+         * limit.
+         *
+         * @return the value, or {@code null} when the argument is not a finite number
+         */
+        private Double finiteDouble(String raw) {
+            try {
+                double value = Double.parseDouble(raw);
+                return Double.isFinite(value) ? value : null;
+            } catch (NumberFormatException e) {
+                return null;
+            }
         }
 
         private void visibilityDistance(CommandSender sender, String[] args) {
@@ -753,7 +783,12 @@ public final class NpcsModule extends EssentialsModule implements Listener {
                 return;
             }
             try {
-                npc.visibilityDistance = Double.parseDouble(args[2]);
+                Double range = finiteDouble(args[2]);
+                if (range == null) {
+                    reply(sender, "usage", "usage", "/npc visibilityDistance <name> <blocks>");
+                    return;
+                }
+                npc.visibilityDistance = range;
             } catch (NumberFormatException e) {
                 reply(sender, "usage", "usage", "/npc visibilityDistance <name> <blocks>");
                 return;
@@ -772,7 +807,12 @@ public final class NpcsModule extends EssentialsModule implements Listener {
                 return;
             }
             try {
-                npc.scale = Math.min(4, Math.max(0.2, Double.parseDouble(args[2])));
+                Double scale = finiteDouble(args[2]);
+                if (scale == null) {
+                    reply(sender, "usage", "usage", "/npc scale <name> <scale>");
+                    return;
+                }
+                npc.scale = Math.min(4, Math.max(0.2, scale));
             } catch (NumberFormatException e) {
                 reply(sender, "usage", "usage", "/npc scale <name> <scale>");
                 return;

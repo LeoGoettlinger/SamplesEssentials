@@ -346,6 +346,13 @@ public final class JobsModule extends EssentialsModule implements Listener {
     }
 
     private void grant(Player player, Job job, double exp, double money) {
+        // NaN fails every comparison, including this guard, and would then be added to
+        // the stored total - after which the level-up loop never fires again for that
+        // player and job. Reject it here as well, because this method is reached from
+        // gameplay code, not only from the command that parses the argument.
+        if (!Double.isFinite(exp) || !Double.isFinite(money)) {
+            return;
+        }
         if (exp <= 0 && money <= 0) {
             return;
         }
@@ -787,7 +794,15 @@ public final class JobsModule extends EssentialsModule implements Listener {
 
         private Double parseDouble(String raw) {
             try {
-                return Double.parseDouble(raw);
+                double value = Double.parseDouble(raw);
+                // Double.parseDouble accepts "NaN" and "Infinity" without complaint, and
+                // a NaN experience value poisons the stored progress permanently: the
+                // level check below never becomes true again, so that player can never
+                // level that job again.
+                if (!Double.isFinite(value)) {
+                    return null;
+                }
+                return value;
             } catch (NumberFormatException e) {
                 return null;
             }

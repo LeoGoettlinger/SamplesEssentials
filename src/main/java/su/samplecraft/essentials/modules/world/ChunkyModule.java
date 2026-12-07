@@ -701,7 +701,14 @@ public final class ChunkyModule extends EssentialsModule {
 
         private Double parseDouble(String raw) {
             try {
-                return Double.parseDouble(raw);
+                double value = Double.parseDouble(raw);
+                // "NaN" and "Infinity" parse without complaint. A NaN radius makes every
+                // bounds comparison false, so the selection would silently cover nothing
+                // (or everything, depending on the comparison) instead of being rejected.
+                if (!Double.isFinite(value)) {
+                    return null;
+                }
+                return value;
             } catch (NumberFormatException e) {
                 return null;
             }

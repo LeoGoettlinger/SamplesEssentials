@@ -57,6 +57,21 @@ public final class Money {
      */
     public static final double MAX_ROUNDABLE = Long.MAX_VALUE / 100.0;
 
+    /**
+     * Whether a value can be used as an amount at all.
+     *
+     * <p>{@code NaN} answers {@code false} to every comparison, so a guard written as
+     * {@code value <= 0} lets it through - and once a NaN reaches a stored balance or an
+     * experience total it stays there: the value it was added to never compares true
+     * again. The infinities behave the same way in the other direction.
+     *
+     * <p>Modules that parse their own arguments use this instead of repeating the check,
+     * so there is one answer to "is this a usable number".
+     */
+    public static boolean isUsable(double value) {
+        return Double.isFinite(value) && value > 0;
+    }
+
     /** Rounds a parsed amount to two decimals, the precision every economy uses. */
     public static double round(double value) {
         if (!Double.isFinite(value)) {
