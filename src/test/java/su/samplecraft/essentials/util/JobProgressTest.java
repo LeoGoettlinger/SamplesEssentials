@@ -223,7 +223,8 @@ class JobProgressTest {
         void nullRequirement() {
             double[] state = state(1, 0);
             assertEquals(0, JobProgress.award(state, 10, null));
-            assertEquals(1, state[1], 1e-9, "nothing may be added without a requirement");
+            assertEquals(1, state[0], 1e-9, "the level must not move");
+            assertEquals(0, state[1], 1e-9, "nothing may be added without a requirement");
         }
     }
 
