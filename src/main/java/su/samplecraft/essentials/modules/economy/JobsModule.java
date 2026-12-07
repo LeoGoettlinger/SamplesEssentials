@@ -154,7 +154,7 @@ public final class JobsModule extends EssentialsModule implements Listener {
             job.name = section.getString("name", id);
             Material icon = Material.matchMaterial(section.getString("icon", "PAPER"));
             job.icon = icon == null ? Material.PAPER : icon;
-            job.levelEquation = section.getString("level_equation", job.levelEquation);
+            job.levelEquation = validEquation(id, section.getString("level_equation", job.levelEquation));
             job.levelUpCommands = section.getStringList("levelup_commands");
             job.levelUpChat = section.getString("levelup_message.chat");
             job.levelUpSound = section.getString("levelup_message.sound");
@@ -246,12 +246,60 @@ public final class JobsModule extends EssentialsModule implements Listener {
     /* ------------------------------------------------------------------ */
 
     /** Evaluates the {@code level_equation} with {@code <next_level>}/{@code <level>}. */
+    /**
+     * Checks a {@code level_equation} against the levels it will actually be asked for.
+     *
+     * <p>The equation is evaluated by a small hand-written parser, which means an
+     * accidental division by zero yields {@code Infinity} and {@code 0/0} yields
+     * {@code NaN} - neither throws. Both stop the level-up loop from ever making
+     * progress, and the player affected would just stop levelling with no error anywhere.
+     * A broken equation is reported at load time instead, where an admin can see it, and
+     * the default is kept.
+     */
+    private String validEquation(String jobId, String equation) {
+        String fallback = "<next_level>*<next_level>*5";
+        if (equation == null || equation.isBlank()) {
+            return fallback;
+        }
+        // Spot checks across the range a player actually reaches. Checking every level
+        // would be pointless - the equations are monotonic in practice - but the first
+        // few and a scattered set catch a formula that only divides by zero once the
+        // variable gets large.
+        for (int level : new int[]{2, 3, 5, 10, 25, 50, 100}) {
+            String raw = equation
+                    .replace("<next_level>", String.valueOf(level))
+                    .replace("<nextlevel>", String.valueOf(level))
+                    .replace("<level>", String.valueOf(level - 1));
+            double value;
+            try {
+                value = evaluate(raw, fallbackValue(level));
+            } catch (RuntimeException e) {
+                plugin.getLogger().warning("Job '" + jobId + "': level_equation '"
+                        + equation + "' failed at level " + level + " (" + e.getMessage()
+                        + "), using the default");
+                return fallback;
+            }
+            if (!su.samplecraft.essentials.util.Requirements.isUsable(value)) {
+                plugin.getLogger().warning("Job '" + jobId + "': level_equation '"
+                        + equation + "' produced " + value + " at level " + level
+                        + ", using the default");
+                return fallback;
+            }
+        }
+        return equation;
+    }
+
+    /** The fallback the module uses when an equation cannot be evaluated. */
+    private static double fallbackValue(int nextLevel) {
+        return nextLevel * nextLevel * 5;
+    }
+
     private double expNeeded(Job job, int nextLevel) {
         String raw = job.levelEquation
                 .replace("<next_level>", String.valueOf(nextLevel))
                 .replace("<nextlevel>", String.valueOf(nextLevel))
                 .replace("<level>", String.valueOf(nextLevel - 1));
-        return Math.max(1, evaluate(raw, nextLevel * nextLevel * 5));
+        return Math.max(1, evaluate(raw, fallbackValue(nextLevel)));
     }
 
     /** Tiny arithmetic evaluator (+ - * / and parentheses) - no scripting engine. */
@@ -368,13 +416,9 @@ public final class JobsModule extends EssentialsModule implements Listener {
         if (exp <= 0) {
             return;
         }
-        state[1] += exp;
-        int levels = 0;
-        while (state[1] >= expNeeded(job, (int) state[0] + 1)) {
-            state[1] -= expNeeded(job, (int) state[0] + 1);
-            state[0] += 1;
-            levels++;
-        }
+        // The arithmetic lives in JobProgress so it can be tested without a player.
+        int levels = su.samplecraft.essentials.util.JobProgress.award(
+                state, exp, nextLevel -> expNeeded(job, nextLevel));
         showBossBar(player, job, state, exp);
         for (int i = 0; i < levels; i++) {
             levelUp(player, job, (int) state[0]);

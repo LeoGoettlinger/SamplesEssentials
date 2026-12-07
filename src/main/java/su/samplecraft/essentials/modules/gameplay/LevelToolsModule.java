@@ -309,10 +309,27 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
         String formula = cfgString("level_xp_formula", "100 + {current_level} * 100")
                 .replace("{current_level}", String.valueOf(currentLevel));
         try {
-            return evaluateArithmetic(formula);
+            double needed = evaluateArithmetic(formula);
+            // The evaluator divides as it walks, so a formula with a zero divisor yields
+            // Infinity and 0/0 yields NaN - neither throws, so the catch below never sees
+            // them. Both would make the level-up comparison false forever: the player
+            // simply stops levelling. A requirement of zero is just as bad in the other
+            // direction - the level loop would empty one reward per iteration and jump
+            // the player to the maximum level in a single tick.
+            if (!su.samplecraft.essentials.util.Requirements.isUsable(needed)) {
+                plugin.getLogger().warning("level_xp_formula '" + formula + "' produced "
+                        + needed + " for level " + currentLevel + ", using the default");
+                return defaultRequirement(currentLevel);
+            }
+            return needed;
         } catch (Exception e) {
-            return 100 + currentLevel * 100.0;
+            return defaultRequirement(currentLevel);
         }
+    }
+
+    /** The built-in requirement, used whenever the configured formula is unusable. */
+    private static double defaultRequirement(int currentLevel) {
+        return 100 + currentLevel * 100.0;
     }
 
     /** Tiny arithmetic evaluator (the formula only uses + - * / and numbers). */
