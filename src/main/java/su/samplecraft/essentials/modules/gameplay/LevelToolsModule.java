@@ -309,13 +309,13 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
         String formula = cfgString("level_xp_formula", "100 + {current_level} * 100")
                 .replace("{current_level}", String.valueOf(currentLevel));
         try {
-            double needed = evaluateArithmetic(formula);
-            // The evaluator divides as it walks, so a formula with a zero divisor yields
-            // Infinity and 0/0 yields NaN - neither throws, so the catch below never sees
-            // them. Both would make the level-up comparison false forever: the player
-            // simply stops levelling. A requirement of zero is just as bad in the other
-            // direction - the level loop would empty one reward per iteration and jump
-            // the player to the maximum level in a single tick.
+            double needed = su.samplecraft.essentials.util.Formula.evaluate(formula);
+            // A well-formed formula can still divide by zero: that yields Infinity, and
+            // 0/0 yields NaN. Neither throws, so the catch below never sees them, and
+            // both would make the level-up comparison false forever - the player simply
+            // stops levelling. A requirement of zero is just as bad in the other
+            // direction: the loop would empty one reward per iteration and jump the
+            // player to the maximum level in a single tick.
             if (!su.samplecraft.essentials.util.Requirements.isUsable(needed)) {
                 plugin.getLogger().warning("level_xp_formula '" + formula + "' produced "
                         + needed + " for level " + currentLevel + ", using the default");
@@ -330,87 +330,6 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
     /** The built-in requirement, used whenever the configured formula is unusable. */
     private static double defaultRequirement(int currentLevel) {
         return 100 + currentLevel * 100.0;
-    }
-
-    /** Tiny arithmetic evaluator (the formula only uses + - * / and numbers). */
-    private double evaluateArithmetic(String expression) {
-        String sanitized = expression.replaceAll("[^0-9+\\-*/.() ]", "");
-        return new Object() {
-            int pos = -1;
-            int ch;
-
-            void next() {
-                ch = ++pos < sanitized.length() ? sanitized.charAt(pos) : -1;
-            }
-
-            double parse() {
-                next();
-                double value = parseExpression();
-                if (pos < sanitized.length()) {
-                    throw new IllegalArgumentException("Unexpected: " + (char) ch);
-                }
-                return value;
-            }
-
-            double parseExpression() {
-                double value = parseTerm();
-                while (true) {
-                    if (ch == '+') {
-                        next();
-                        value += parseTerm();
-                    } else if (ch == '-') {
-                        next();
-                        value -= parseTerm();
-                    } else {
-                        return value;
-                    }
-                }
-            }
-
-            double parseTerm() {
-                double value = parseFactor();
-                while (true) {
-                    if (ch == '*') {
-                        next();
-                        value *= parseFactor();
-                    } else if (ch == '/') {
-                        next();
-                        value /= parseFactor();
-                    } else {
-                        return value;
-                    }
-                }
-            }
-
-            double parseFactor() {
-                if (ch == '+') {
-                    next();
-                    return parseFactor();
-                }
-                if (ch == '-') {
-                    next();
-                    return -parseFactor();
-                }
-                double value;
-                int start = pos;
-                if (ch == '(') {
-                    next();
-                    value = parseExpression();
-                    if (ch != ')') {
-                        throw new IllegalArgumentException("Expected )");
-                    }
-                    next();
-                } else if (ch >= '0' && ch <= '9' || ch == '.') {
-                    while (ch >= '0' && ch <= '9' || ch == '.') {
-                        next();
-                    }
-                    value = Double.parseDouble(sanitized.substring(start, pos));
-                } else {
-                    throw new IllegalArgumentException("Unexpected: " + (char) ch);
-                }
-                return value;
-            }
-        }.parse();
     }
 
     /* ------------------------------------------------------------------ */

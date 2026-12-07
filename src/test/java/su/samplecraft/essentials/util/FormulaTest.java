@@ -1,0 +1,154 @@
+package su.samplecraft.essentials.util;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Covers {@link Formula}, the evaluator behind both configurable formulas.
+ *
+ * <p>The regression this pins down: the level-tools parser used to reject whitespace,
+ * and the default formula it was given is written with spaces. Every server therefore
+ * fell back to the built-in requirement and the configured formula never ran - silently,
+ * because the failure was only a caught exception.
+ */
+class FormulaTest {
+
+    @Nested
+    @DisplayName("whitespace")
+    class Whitespace {
+
+        @Test
+        @DisplayName("the shipped default formula parses")
+        void defaultFormulaParses() {
+            // This exact string is in defaults/gameplay/leveltools/config.yml.
+            assertEquals(200, Formula.evaluate("100 + 1 * 100"), 1e-9);
+            assertEquals(400, Formula.evaluate("100 + 3 * 100"), 1e-9);
+        }
+
+        @ParameterizedTest(name = "[{index}] \"{0}\" = {1}")
+        @CsvSource({
+                "'1 + 2', 3",
+                "'1+ 2', 3",
+                "'1 +2', 3",
+                "' 1 + 2 ', 3",
+                "'1\t+\t2', 3",
+                "'( 1 + 2 ) * 3', 9",
+                "'10 / 4', 2.5",
+        })
+        @DisplayName("whitespace is ignored wherever it appears")
+        void whitespaceAnywhere(String expression, double expected) {
+            assertEquals(expected, Formula.evaluate(expression), 1e-9);
+        }
+    }
+
+    @Nested
+    @DisplayName("arithmetic")
+    class Arithmetic {
+
+        @ParameterizedTest(name = "[{index}] \"{0}\" = {1}")
+        @CsvSource({
+                "'1+1', 2",
+                "'5-2', 3",
+                "'4*3', 12",
+                "'9/3', 3",
+                "'2+3*4', 14",
+                "'(2+3)*4', 20",
+                "'-5', -5",
+                "'+5', 5",
+                "'-5+3', -2",
+                "'2*-3', -6",
+                "'1.5*2', 3",
+                "'.5*4', 2",
+        })
+        @DisplayName("follows precedence and handles signs")
+        void precedence(String expression, double expected) {
+            assertEquals(expected, Formula.evaluate(expression), 1e-9);
+        }
+    }
+
+    @Nested
+    @DisplayName("malformed input")
+    class Malformed {
+
+        @ParameterizedTest(name = "[{index}] \"{0}\"")
+        @ValueSource(strings = {
+                "", " ", "1+", "+", "()", "(1", "1)", "abc", "1+a", "1 2", "*3", "/3", "1..2",
+                // No exponent notation: a formula may not silently rely on it.
+                "1e3",
+        })
+        @DisplayName("is rejected instead of guessed at")
+        void rejected(String expression) {
+            assertThrows(IllegalArgumentException.class, () -> Formula.evaluate(expression),
+                    "should not have parsed: " + expression);
+        }
+
+        @Test
+        @DisplayName("null is rejected")
+        void nullRejected() {
+            assertThrows(IllegalArgumentException.class, () -> Formula.evaluate(null));
+        }
+    }
+
+    @Nested
+    @DisplayName("division by zero")
+    class DivisionByZero {
+
+        @Test
+        @DisplayName("1/0 is not an error, it is infinity")
+        void oneOverZero() {
+            // Pinned deliberately: this is the value that used to slip past the callers
+            // and stop a player from ever levelling. It is Formula's job to be honest
+            // about the arithmetic, and the caller's job to check the result.
+            assertTrue(Double.isInfinite(Formula.evaluate("1/0")),
+                    "a zero divisor yields infinity, it does not throw");
+        }
+
+        @Test
+        @DisplayName("0/0 is NaN")
+        void zeroOverZero() {
+            assertTrue(Double.isNaN(Formula.evaluate("0/0")));
+        }
+
+        @Test
+        @DisplayName("Requirements rejects both, which is why they cannot leak")
+        void guardedByRequirements() {
+            assertFalse(Requirements.isUsable(Formula.evaluate("1/0")));
+            assertFalse(Requirements.isUsable(Formula.evaluate("0/0")));
+        }
+    }
+
+    @Nested
+    @DisplayName("evaluateOrDefault")
+    class WithDefault {
+
+        @Test
+        @DisplayName("returns the value for a valid expression")
+        void valid() {
+            assertEquals(300, Formula.evaluateOrDefault("100 + 2 * 100", 999), 1e-9);
+        }
+
+        @ParameterizedTest(name = "[{index}] \"{0}\"")
+        @ValueSource(strings = {"", "abc", "1+", "(1"})
+        @DisplayName("returns the fallback for a malformed expression")
+        void malformed(String expression) {
+            assertEquals(999, Formula.evaluateOrDefault(expression, 999), 1e-9);
+        }
+
+        @Test
+        @DisplayName("does not turn infinity into the fallback")
+        void infinityIsNotAFallback() {
+            // A zero divisor is valid syntax with an unusable result; swapping it for the
+            // fallback here would hide the configuration error the caller may want to log.
+            assertTrue(Double.isInfinite(Formula.evaluateOrDefault("1/0", 999)));
+        }
+    }
+}

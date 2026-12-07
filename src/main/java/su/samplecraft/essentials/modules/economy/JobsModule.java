@@ -272,7 +272,7 @@ public final class JobsModule extends EssentialsModule implements Listener {
                     .replace("<level>", String.valueOf(level - 1));
             double value;
             try {
-                value = evaluate(raw, fallbackValue(level));
+                value = su.samplecraft.essentials.util.Formula.evaluate(raw);
             } catch (RuntimeException e) {
                 plugin.getLogger().warning("Job '" + jobId + "': level_equation '"
                         + equation + "' failed at level " + level + " (" + e.getMessage()
@@ -299,99 +299,10 @@ public final class JobsModule extends EssentialsModule implements Listener {
                 .replace("<next_level>", String.valueOf(nextLevel))
                 .replace("<nextlevel>", String.valueOf(nextLevel))
                 .replace("<level>", String.valueOf(nextLevel - 1));
-        return Math.max(1, evaluate(raw, fallbackValue(nextLevel)));
+        return Math.max(1, su.samplecraft.essentials.util.Formula.evaluateOrDefault(raw, fallbackValue(nextLevel)));
     }
 
     /** Tiny arithmetic evaluator (+ - * / and parentheses) - no scripting engine. */
-    private double evaluate(String expression, double fallback) {
-        try {
-            return new Object() {
-                int pos = -1;
-                int ch;
-
-                void next() {
-                    ch = ++pos < expression.length() ? expression.charAt(pos) : -1;
-                }
-
-                void spaces() {
-                    while (Character.isWhitespace(ch)) {
-                        next();
-                    }
-                }
-
-                double parse() {
-                    next();
-                    double value = parseExpression();
-                    spaces();
-                    if (pos < expression.length()) {
-                        throw new IllegalArgumentException("trailing: " + expression.substring(pos));
-                    }
-                    return value;
-                }
-
-                double parseExpression() {
-                    double value = parseTerm();
-                    for (; ; ) {
-                        spaces();
-                        if (ch == '+') {
-                            next();
-                            value += parseTerm();
-                        } else if (ch == '-') {
-                            next();
-                            value -= parseTerm();
-                        } else {
-                            return value;
-                        }
-                    }
-                }
-
-                double parseTerm() {
-                    double value = parseFactor();
-                    for (; ; ) {
-                        spaces();
-                        if (ch == '*') {
-                            next();
-                            value *= parseFactor();
-                        } else if (ch == '/') {
-                            next();
-                            value /= parseFactor();
-                        } else {
-                            return value;
-                        }
-                    }
-                }
-
-                double parseFactor() {
-                    spaces();
-                    if (ch == '+' || ch == '-') {
-                        int sign = ch == '-' ? -1 : 1;
-                        next();
-                        return sign * parseFactor();
-                    }
-                    if (ch == '(') {
-                        next();
-                        double value = parseExpression();
-                        spaces();
-                        if (ch != ')') {
-                            throw new IllegalArgumentException("expected )");
-                        }
-                        next();
-                        return value;
-                    }
-                    int start = pos;
-                    while (Character.isDigit(ch) || ch == '.') {
-                        next();
-                    }
-                    if (start == pos) {
-                        throw new IllegalArgumentException("number expected");
-                    }
-                    return Double.parseDouble(expression.substring(start, pos));
-                }
-            }.parse();
-        } catch (RuntimeException e) {
-            return fallback;
-        }
-    }
 
     private void grant(Player player, Job job, double exp, double money) {
         // NaN fails every comparison, including this guard, and would then be added to
