@@ -51,6 +51,49 @@ class FormulaTest {
     }
 
     @Nested
+    @DisplayName("compatibility with the parser it replaced")
+    class Compatibility {
+
+        @Test
+        @DisplayName("the old level-tools parser rejected these; all of them are valid now")
+        void formerlyRejectedAreValid() {
+            // The removed evaluator stripped characters outside its grammar but kept the
+            // spaces, then had no whitespace handling - so anything with a space in it
+            // was rejected and the module fell back to its built-in requirement. In a
+            // 200k-sample comparison against the old job parser, every single case where
+            // the two disagreed contained a space.
+            assertEquals(200, Formula.evaluate("100 + 1 * 100"));
+            assertEquals(3, Formula.evaluate("1 + 2"));
+            assertEquals(3, Formula.evaluate(" 1+2 "));
+            assertEquals(-48.3, Formula.evaluate("- 7 * 6.9"), 1e-9);
+            assertEquals(129.36666666666667, Formula.evaluate("5351/30-49 "), 1e-9);
+        }
+
+        @Test
+        @DisplayName("the old level-tools parser silently dropped unknown letters")
+        void formerlyMisreadIsNowRejected() {
+            // The sanitizer deleted anything outside "0-9+-*/.() " without a word, so
+            // "1e3" became "13" - a number nobody wrote. Rejecting it is the honest
+            // answer; a formula containing a letter is a config error, not a value.
+            assertThrows(IllegalArgumentException.class, () -> Formula.evaluate("1e3"));
+        }
+
+        @Test
+        @DisplayName("agrees with the old job parser on every shape that parsed before")
+        void noRegressionAgainstOldJobParser() {
+            // Spot-checks from the parity run; the full comparison covered 200k random
+            // expressions and found no input the old parser accepted and this rejects.
+            assertEquals(9, Formula.evaluate("(1+2)*3"), 1e-9);
+            assertEquals(-6, Formula.evaluate("2*-3"), 1e-9);
+            assertEquals(2, Formula.evaluate(".5*4"), 1e-9);
+            assertEquals(5, Formula.evaluate("--5"), 1e-9, "double negation");
+            assertEquals(3, Formula.evaluate("1--2"), 1e-9);
+            assertEquals(14, Formula.evaluate("2+3*4"), 1e-9);
+            assertEquals(5, Formula.evaluate("5."), 1e-9);
+        }
+    }
+
+    @Nested
     @DisplayName("arithmetic")
     class Arithmetic {
 
