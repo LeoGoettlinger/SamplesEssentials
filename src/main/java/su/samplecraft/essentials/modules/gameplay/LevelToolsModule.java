@@ -105,6 +105,15 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
 
     private NamespacedKey levelKey;
     private NamespacedKey xpKey;
+    /**
+     * The {@code level_xp_formula} after load-time validation, or {@code null} when the
+     * configured one is unusable and the built-in requirement applies.
+     *
+     * <p>Validated once instead of on every evaluation: {@code requiredXp} runs from a
+     * repeating action-bar refresh, so a formula that is broken at only some levels used
+     * to write a warning for every player every two seconds, forever.
+     */
+    private String xpFormula;
 
     public LevelToolsModule(SamplesEssentials plugin) {
         super("gameplay", "leveltools", "LevelTools-2.1.2.jar", "Items gain XP/levels from mining, combat and fishing with rewards");
@@ -117,6 +126,7 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
         levelKey = new NamespacedKey(plugin, "leveltools_level");
         xpKey = new NamespacedKey(plugin, "leveltools_xp");
         loadProfiles();
+        validateXpFormula();
         loadPlacedBlocks();
         LevelToolsCommand handler = new LevelToolsCommand();
         command("leveltools", handler);
@@ -304,25 +314,66 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
         return item.getItemMeta().getPersistentDataContainer().has(levelKey, PersistentDataType.INTEGER);
     }
 
-    /** Evaluates {@code level_xp_formula}, e.g. {@code 100 + {current_level} * 100}. */
-    private double requiredXp(int currentLevel) {
-        String formula = cfgString("level_xp_formula", "100 + {current_level} * 100")
-                .replace("{current_level}", String.valueOf(currentLevel));
+    /**
+     * Checks the configured {@code level_xp_formula} once, across the levels a profile can
+     * reach, and stores the usable form or {@code null}.
+     *
+     * <p>Checking every level rather than a few spot values matters: a formula can be
+     * perfectly fine at 1, 10 and 100 and still divide by zero at 37. Checking once rather
+     * than per evaluation matters because {@link #requiredXp} is called from a repeating
+     * refresh - a per-call warning would fill the log.
+     */
+    private void validateXpFormula() {
+        String configured = cfgString("level_xp_formula", "100 + {current_level} * 100");
+        String substituted = renderFormula(configured, 1);
         try {
-            double needed = su.samplecraft.essentials.util.Formula.evaluate(formula);
+            su.samplecraft.essentials.util.Formula.evaluate(substituted);
+        } catch (RuntimeException e) {
+            plugin.getLogger().warning("level_xp_formula '" + configured + "' could not be read ("
+                    + e.getMessage() + "), using the built-in requirement");
+            xpFormula = null;
+            return;
+        }
+        int highest = 1;
+        for (ItemProfile profile : itemProfiles.values()) {
+            highest = Math.max(highest, Math.max(1, profile.maxLevel));
+        }
+        int failing = su.samplecraft.essentials.util.Formula.firstUnusableLevel(
+                level -> renderFormula(configured, level), 1, highest);
+        if (failing >= 0) {
             // A well-formed formula can still divide by zero: that yields Infinity, and
-            // 0/0 yields NaN. Neither throws, so the catch below never sees them, and
-            // both would make the level-up comparison false forever - the player simply
-            // stops levelling. A requirement of zero is just as bad in the other
-            // direction: the loop would empty one reward per iteration and jump the
-            // player to the maximum level in a single tick.
-            if (!su.samplecraft.essentials.util.Requirements.isUsable(needed)) {
-                plugin.getLogger().warning("level_xp_formula '" + formula + "' produced "
-                        + needed + " for level " + currentLevel + ", using the default");
-                return defaultRequirement(currentLevel);
-            }
-            return needed;
-        } catch (Exception e) {
+            // 0/0 yields NaN. Neither throws, and both would make the level-up comparison
+            // false forever - the player simply stops levelling. A requirement of zero is
+            // just as bad in the other direction: the loop would empty one reward per
+            // iteration and jump the player to the maximum level in a single tick.
+            plugin.getLogger().warning("level_xp_formula '" + configured + "' is not usable at level "
+                    + failing + " (" + renderFormula(configured, failing) + "), using the built-in requirement");
+            xpFormula = null;
+            return;
+        }
+        xpFormula = configured;
+    }
+
+    private static String renderFormula(String formula, int currentLevel) {
+        return formula.replace("{current_level}", String.valueOf(currentLevel));
+    }
+
+    /** Evaluates the validated {@code level_xp_formula}, e.g. {@code 100 + 1 * 100}. */
+    private double requiredXp(int currentLevel) {
+        String formula = xpFormula;
+        if (formula == null) {
+            return defaultRequirement(currentLevel);
+        }
+        try {
+            double needed = su.samplecraft.essentials.util.Formula.evaluate(
+                    renderFormula(formula, currentLevel));
+            // The load-time check covered every level a profile allows, but a profile's
+            // max_level can be raised by a reload that skips validation, and an integer
+            // level can arrive from a corrupted item - so the per-call answer still has
+            // to be sane.
+            return su.samplecraft.essentials.util.Requirements.isUsable(needed)
+                    ? needed : defaultRequirement(currentLevel);
+        } catch (RuntimeException e) {
             return defaultRequirement(currentLevel);
         }
     }
@@ -775,6 +826,9 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
                 case "reload" -> {
                     reloadConfig();
                     loadProfiles();
+                    // Re-validated because the formula may have changed and the profile
+                    // max_levels it is checked against certainly may have.
+                    validateXpFormula();
                     sender.sendMessage(msgComponent("reloaded"));
                 }
                 case "resetall" -> {

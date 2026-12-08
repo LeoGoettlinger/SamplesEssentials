@@ -194,4 +194,60 @@ class FormulaTest {
             assertTrue(Double.isInfinite(Formula.evaluateOrDefault("1/0", 999)));
         }
     }
+
+    @Nested
+    @DisplayName("level ranges")
+    class LevelRanges {
+
+        /**
+         * Finite and positive at every level except 37, where the second term divides by
+         * zero. Chosen deliberately: a naive example like {@code 100/(level-37)*5} is
+         * already negative at level 1, so it proves nothing about late breakage.
+         */
+        private String breaksOnlyAt37(int level) {
+            return level + "*" + level + "*5 + 100/(37-" + level + ")";
+        }
+
+        @Test
+        @DisplayName("a formula that breaks at one level is found")
+        void findsTheSingleBadLevel() {
+            assertEquals(37, Formula.firstUnusableLevel(this::breaksOnlyAt37, 1, 500));
+        }
+
+        @Test
+        @DisplayName("the seven spot-checked levels alone would not have found it")
+        void spotChecksWouldHaveMissedIt() {
+            for (int level : new int[]{2, 3, 5, 10, 25, 50, 100}) {
+                double value = Formula.evaluate(breaksOnlyAt37(level));
+                assertTrue(Double.isFinite(value) && value > 0, "level " + level + " looked fine");
+            }
+        }
+
+        @Test
+        @DisplayName("a good formula passes every level")
+        void goodFormula() {
+            assertEquals(-1, Formula.firstUnusableLevel(
+                    level -> level + "*" + level + "*5", 1, 500));
+        }
+
+        @Test
+        @DisplayName("a requirement of zero is caught, not only a non-finite one")
+        void zeroIsUnusable() {
+            // Zero would empty one reward per loop iteration and walk the player to the
+            // maximum level inside a single tick.
+            assertEquals(1, Formula.firstUnusableLevel(level -> "0", 1, 500));
+        }
+
+        @Test
+        @DisplayName("malformed text is caught")
+        void malformed() {
+            assertEquals(1, Formula.firstUnusableLevel(level -> "level " + level, 1, 10));
+        }
+
+        @Test
+        @DisplayName("an empty range checks nothing")
+        void emptyRange() {
+            assertEquals(-1, Formula.firstUnusableLevel(level -> "0", 10, 9));
+        }
+    }
 }

@@ -1,5 +1,7 @@
 package su.samplecraft.essentials.util;
 
+import java.util.function.IntFunction;
+
 /**
  * Evaluates the small arithmetic expressions used by configurable formulas
  * ({@code level_equation} in jobs, {@code level_xp_formula} in level tools).
@@ -33,6 +35,35 @@ public final class Formula {
             throw new IllegalArgumentException("expression is null");
         }
         return new Parser(expression).parse();
+    }
+
+    /**
+     * The first level in {@code [firstLevel, lastLevel]} whose expression is not a usable
+     * number, or {@code -1} when every level is fine.
+     *
+     * <p>Checking a handful of spot values is not enough. A job equation
+     * {@code 100/(<next_level>-37)*5} is finite at 2, 3, 5, 10, 25, 50 and 100 - exactly
+     * the sample an author would pick - and divides by zero at 37. A player who reaches
+     * that level then stops levelling with nothing in the log to explain it. Every level
+     * in the range is checked instead; a few thousand parses once at load time cost
+     * nothing next to the bug it prevents.
+     *
+     * @param renderer   builds the expression for one level
+     * @param firstLevel first level to check, inclusive
+     * @param lastLevel  last level to check, inclusive
+     * @return the first level that fails, or {@code -1}
+     */
+    public static int firstUnusableLevel(IntFunction<String> renderer, int firstLevel, int lastLevel) {
+        if (renderer == null || lastLevel < firstLevel) {
+            return -1;
+        }
+        for (int level = firstLevel; level <= lastLevel; level++) {
+            String raw = renderer.apply(level);
+            if (raw == null || !Requirements.isUsable(evaluateOrDefault(raw, Double.NaN))) {
+                return level;
+            }
+        }
+        return -1;
     }
 
     /**

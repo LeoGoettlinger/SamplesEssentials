@@ -245,47 +245,53 @@ public final class JobsModule extends EssentialsModule implements Listener {
     /* leveling                                                           */
     /* ------------------------------------------------------------------ */
 
+    /** The highest level the check walks; beyond this a job is not reachable in practice. */
+    private static final int EQUATION_CHECK_MAX_LEVEL = 500;
+
     /**
-     * Checks a {@code level_equation} against the levels it will actually be asked for.
+     * Checks a {@code level_equation} against every level it will actually be asked for.
      *
-     * <p>The equation is evaluated by a small hand-written parser, which means an
-     * accidental division by zero yields {@code Infinity} and {@code 0/0} yields
-     * {@code NaN} - neither throws. Both stop the level-up loop from ever making
-     * progress, and the player affected would just stop levelling with no error anywhere.
-     * A broken equation is reported at load time instead, where an admin can see it, and
-     * the default is kept.
+     * <p>The equation is evaluated by {@link Formula}, which divides as it walks: a zero
+     * divisor yields {@code Infinity}, {@code 0/0} yields {@code NaN}, and neither throws.
+     * Both stop the level-up loop from ever making progress, and the player affected would
+     * just stop levelling with no error anywhere.
+     *
+     * <p>The earlier version spot-checked seven levels and missed formulas that only break
+     * later. {@code <next_level>*<next_level>*5 + 100/(37-<next_level>)} is finite and
+     * positive at 2, 3, 5, 10, 25, 50 and 100 - every value that was sampled - and
+     * undefined at 37. Every level up to {@link #EQUATION_CHECK_MAX_LEVEL} is checked now.
+     *
+     * <p>A broken equation is reported at load time, where an admin can see it, and the
+     * default is kept.
      */
     private String validEquation(String jobId, String equation) {
         String fallback = "<next_level>*<next_level>*5";
         if (equation == null || equation.isBlank()) {
             return fallback;
         }
-        // Spot checks across the range a player actually reaches. Checking every level
-        // would be pointless - the equations are monotonic in practice - but the first
-        // few and a scattered set catch a formula that only divides by zero once the
-        // variable gets large.
-        for (int level : new int[]{2, 3, 5, 10, 25, 50, 100}) {
-            String raw = equation
-                    .replace("<next_level>", String.valueOf(level))
-                    .replace("<nextlevel>", String.valueOf(level))
-                    .replace("<level>", String.valueOf(level - 1));
-            double value;
-            try {
-                value = su.samplecraft.essentials.util.Formula.evaluate(raw);
-            } catch (RuntimeException e) {
-                plugin.getLogger().warning("Job '" + jobId + "': level_equation '"
-                        + equation + "' failed at level " + level + " (" + e.getMessage()
-                        + "), using the default");
-                return fallback;
-            }
-            if (!su.samplecraft.essentials.util.Requirements.isUsable(value)) {
-                plugin.getLogger().warning("Job '" + jobId + "': level_equation '"
-                        + equation + "' produced " + value + " at level " + level
-                        + ", using the default");
-                return fallback;
-            }
+        int failing = su.samplecraft.essentials.util.Formula.firstUnusableLevel(level -> renderEquation(equation, level),
+                1, EQUATION_CHECK_MAX_LEVEL);
+        if (failing < 0) {
+            return equation;
         }
-        return equation;
+        String raw = renderEquation(equation, failing);
+        String detail;
+        try {
+            detail = "produced " + su.samplecraft.essentials.util.Formula.evaluate(raw);
+        } catch (RuntimeException e) {
+            detail = "failed (" + e.getMessage() + ")";
+        }
+        plugin.getLogger().warning("Job '" + jobId + "': level_equation '" + equation
+                + "' " + detail + " at level " + failing + ", using the default");
+        return fallback;
+    }
+
+    /** Substitutes the three level placeholder spellings the old module accepted. */
+    private static String renderEquation(String equation, int nextLevel) {
+        return equation
+                .replace("<next_level>", String.valueOf(nextLevel))
+                .replace("<nextlevel>", String.valueOf(nextLevel))
+                .replace("<level>", String.valueOf(nextLevel - 1));
     }
 
     /** The fallback the module uses when an equation cannot be evaluated. */
@@ -294,11 +300,12 @@ public final class JobsModule extends EssentialsModule implements Listener {
     }
 
     private double expNeeded(Job job, int nextLevel) {
-        String raw = job.levelEquation
-                .replace("<next_level>", String.valueOf(nextLevel))
-                .replace("<nextlevel>", String.valueOf(nextLevel))
-                .replace("<level>", String.valueOf(nextLevel - 1));
-        return Math.max(1, su.samplecraft.essentials.util.Formula.evaluateOrDefault(raw, fallbackValue(nextLevel)));
+        String raw = renderEquation(job.levelEquation, nextLevel);
+        double needed = su.samplecraft.essentials.util.Formula.evaluateOrDefault(raw, fallbackValue(nextLevel));
+        // evaluateOrDefault substitutes only for malformed input. A well-formed equation
+        // that divides by zero still yields infinity or NaN here, and Math.max(1, NaN) is
+        // NaN - so this has to be caught by name rather than by comparison.
+        return su.samplecraft.essentials.util.Requirements.isUsable(needed) ? needed : fallbackValue(nextLevel);
     }
 
     private void grant(Player player, Job job, double exp, double money) {
