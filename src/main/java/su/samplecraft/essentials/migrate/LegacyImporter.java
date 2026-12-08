@@ -840,8 +840,17 @@ public final class LegacyImporter {
     /* small helpers                                                      */
     /* ------------------------------------------------------------------ */
 
-    /** Reads a numeric JSON field, tolerating floats and missing keys. */
-    private static long longValue(String json, String key) {
+    /**
+     * Reads a numeric JSON field, tolerating floats and missing keys.
+     *
+     * <p>Package-private so a test can pin it. The number is read by scanning the
+     * characters that can appear in one, then parsed. Two things this has to get right:
+     * exponent notation ({@code 1.0E7}) is a single number, not a {@code 1} followed by
+     * noise - truncating it would silently divide the playtime by ten million - and a
+     * value too large to represent ({@code 1e999}) parses to infinity, which casts to
+     * {@link Long#MAX_VALUE} rather than failing. Both are returned as 0 here.
+     */
+    static long longValue(String json, String key) {
         if (json == null) {
             return 0;
         }
@@ -853,11 +862,13 @@ public final class LegacyImporter {
         start += marker.length();
         int end = start;
         while (end < json.length() && (Character.isDigit(json.charAt(end))
-                || json.charAt(end) == '-' || json.charAt(end) == '.')) {
+                || json.charAt(end) == '-' || json.charAt(end) == '+'
+                || json.charAt(end) == '.' || json.charAt(end) == 'e' || json.charAt(end) == 'E')) {
             end++;
         }
         try {
-            return (long) Double.parseDouble(json.substring(start, end));
+            double parsed = Double.parseDouble(json.substring(start, end));
+            return Double.isFinite(parsed) ? (long) parsed : 0;
         } catch (NumberFormatException e) {
             return 0;
         }
@@ -897,18 +908,31 @@ public final class LegacyImporter {
         return value == null ? null : String.valueOf(value);
     }
 
-    private static double num(Object value) {
-        if (value instanceof Number number) {
-            return number.doubleValue();
-        }
+    /**
+     * Reads one legacy cell as a number, never returning a non-finite value.
+     *
+     * <p>A {@code "NaN"} or {@code "Infinity"} cell would be copied verbatim into the new
+     * YAML, and every later comparison against it is false - the clan would silently stop
+     * gaining levels. The same applies to a live {@link Number} that already holds one of
+     * those values, so the check sits in front of both paths instead of only the text one.
+     *
+     * <p>Package-private so a test can pin it; it only reads, never touches the server.
+     */
+    static double num(Object value) {
         if (value == null) {
             return 0;
         }
-        try {
-            return Double.parseDouble(String.valueOf(value));
-        } catch (NumberFormatException e) {
-            return 0;
+        double parsed;
+        if (value instanceof Number number) {
+            parsed = number.doubleValue();
+        } else {
+            try {
+                parsed = Double.parseDouble(String.valueOf(value));
+            } catch (NumberFormatException e) {
+                return 0;
+            }
         }
+        return Double.isFinite(parsed) ? parsed : 0;
     }
 
     /** Only used by the command layer to describe what will be looked at. */

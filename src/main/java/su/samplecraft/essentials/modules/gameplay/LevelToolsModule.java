@@ -408,10 +408,22 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
                                 }
                             }
                             if (attribute != null) {
+                                // "NaN" parses without an exception and would become the item's
+                                // attribute value - a weapon that deals NaN damage, silently.
+                                double amount = Double.parseDouble(parts[2]);
+                                if (!Double.isFinite(amount)) {
+                                    // Logged, not thrown: the catch around the whole switch
+                                    // deliberately ignores broken reward lines, so a throw would
+                                    // vanish without a trace.
+                                    plugin.getLogger().warning("Level tools: reward for level " + level
+                                            + " has a non-finite attribute amount '" + parts[2]
+                                            + "', skipping that line");
+                                    continue;
+                                }
                                 ItemMeta meta = item.getItemMeta();
                                 meta.addAttributeModifier(attribute, new org.bukkit.attribute.AttributeModifier(
                                         new NamespacedKey(plugin, "leveltools_" + level),
-                                        Double.parseDouble(parts[2]),
+                                        amount,
                                         org.bukkit.attribute.AttributeModifier.Operation.ADD_NUMBER,
                                         org.bukkit.inventory.EquipmentSlotGroup.MAINHAND));
                                 item.setItemMeta(meta);

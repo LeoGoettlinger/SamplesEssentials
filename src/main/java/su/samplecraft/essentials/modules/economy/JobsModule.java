@@ -245,7 +245,6 @@ public final class JobsModule extends EssentialsModule implements Listener {
     /* leveling                                                           */
     /* ------------------------------------------------------------------ */
 
-    /** Evaluates the {@code level_equation} with {@code <next_level>}/{@code <level>}. */
     /**
      * Checks a {@code level_equation} against the levels it will actually be asked for.
      *
@@ -301,8 +300,6 @@ public final class JobsModule extends EssentialsModule implements Listener {
                 .replace("<level>", String.valueOf(nextLevel - 1));
         return Math.max(1, su.samplecraft.essentials.util.Formula.evaluateOrDefault(raw, fallbackValue(nextLevel)));
     }
-
-    /** Tiny arithmetic evaluator (+ - * / and parentheses) - no scripting engine. */
 
     private void grant(Player player, Job job, double exp, double money) {
         // NaN fails every comparison, including this guard, and would then be added to

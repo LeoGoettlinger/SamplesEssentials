@@ -177,9 +177,22 @@ public final class AfkZoneModule extends EssentialsModule implements Listener {
                 if (world == null) {
                     return null;
                 }
-                return new Location(world, Double.parseDouble(parts[1].trim()),
-                        Double.parseDouble(parts[2].trim()), Double.parseDouble(parts[3].trim()));
+                double x = Double.parseDouble(parts[1].trim());
+                double y = Double.parseDouble(parts[2].trim());
+                double z = Double.parseDouble(parts[3].trim());
+                // "NaN" and "Infinity" parse without an exception. A corner built from
+                // them makes every bounds comparison false, so the zone would simply
+                // never contain anybody - no error, no reward, nothing to see. And
+                // /afkzone tp would hand a NaN position to the teleport.
+                if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
+                    plugin.getLogger().warning("AFK zone " + name + ": location1/location2 in "
+                            + file.getName() + " is not a usable coordinate (" + raw + ")");
+                    return null;
+                }
+                return new Location(world, x, y, z);
             } catch (NumberFormatException e) {
+                plugin.getLogger().warning("AFK zone " + name + ": could not read location1/location2 in "
+                        + file.getName() + " (" + raw + ")");
                 return null;
             }
         }
