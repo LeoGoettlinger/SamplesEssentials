@@ -404,6 +404,13 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
             stopVisualization(player);
             return;
         }
+        // Keep the particle overloads unambiguous: boxed Doubles can also match
+        // Paper's generic particle-data overload when passed directly.
+        double startX = x1;
+        double startY = y1;
+        double startZ = z1;
+        double endX = x2;
+        double endZ = z2;
         org.bukkit.scheduler.BukkitTask previous = visualizations.remove(player.getUniqueId());
         if (previous != null) {
             previous.cancel();
@@ -417,13 +424,13 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
                 return;
             }
             for (double t = 0; t <= 1.0; t += 0.05) {
-                double x = x1 + (x2 - x1) * t;
-                double z = z1 + (z2 - z1) * t;
+                double x = startX + (endX - startX) * t;
+                double z = startZ + (endZ - startZ) * t;
                 for (int dy = -vertical; dy <= vertical; dy += 4) {
-                    player.spawnParticle(Particle.END_ROD, x, y1 + dy, z1, 1, 0, 0, 0, 0);
-                    player.spawnParticle(Particle.END_ROD, x1, y1 + dy, z, 1, 0, 0, 0, 0);
-                    player.spawnParticle(Particle.END_ROD, x2, y1 + dy, z, 1, 0, 0, 0, 0);
-                    player.spawnParticle(Particle.END_ROD, x, y1 + dy, z2, 1, 0, 0, 0, 0);
+                    player.spawnParticle(Particle.END_ROD, x, startY + dy, startZ, 1, 0, 0, 0, 0);
+                    player.spawnParticle(Particle.END_ROD, startX, startY + dy, z, 1, 0, 0, 0, 0);
+                    player.spawnParticle(Particle.END_ROD, endX, startY + dy, z, 1, 0, 0, 0, 0);
+                    player.spawnParticle(Particle.END_ROD, x, startY + dy, endZ, 1, 0, 0, 0, 0);
                 }
             }
         });
