@@ -129,12 +129,19 @@ public final class HomesModule extends EssentialsModule implements Listener {
                     if (world == null) {
                         continue;
                     }
+                    double x = storage.yaml().getDouble(path + ".x");
+                    double y = storage.yaml().getDouble(path + ".y");
+                    double z = storage.yaml().getDouble(path + ".z");
+                    double yaw = storage.yaml().getDouble(path + ".yaw");
+                    double pitch = storage.yaml().getDouble(path + ".pitch");
+                    if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                            || !Double.isFinite(yaw) || !Double.isFinite(pitch)) {
+                        plugin.getLogger().warning("Homes: skipping home '" + name + "' for "
+                                + key + " with non-finite coordinates");
+                        continue;
+                    }
                     result.put(name.toLowerCase(Locale.ROOT), new Home(name, world,
-                            storage.yaml().getDouble(path + ".x"),
-                            storage.yaml().getDouble(path + ".y"),
-                            storage.yaml().getDouble(path + ".z"),
-                            (float) storage.yaml().getDouble(path + ".yaw"),
-                            (float) storage.yaml().getDouble(path + ".pitch")));
+                            x, y, z, (float) yaw, (float) pitch));
                 }
             }
             return result;
@@ -637,9 +644,15 @@ public final class HomesModule extends EssentialsModule implements Listener {
                         if (world == null) {
                             continue;
                         }
-                        Home home = new Home(name, world,
-                                section.getDouble(name + ".x"), section.getDouble(name + ".y"),
-                                section.getDouble(name + ".z"), 0f, 0f);
+                        double x = section.getDouble(name + ".x");
+                        double y = section.getDouble(name + ".y");
+                        double z = section.getDouble(name + ".z");
+                        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
+                            plugin.getLogger().warning("Homes: skipping imported home '" + name
+                                    + "' for " + id + " with non-finite coordinates");
+                            continue;
+                        }
+                        Home home = new Home(name, world, x, y, z, 0f, 0f);
                         loaded(id).put(name.toLowerCase(Locale.ROOT), home);
                         saveHome(id, home);
                         imported++;

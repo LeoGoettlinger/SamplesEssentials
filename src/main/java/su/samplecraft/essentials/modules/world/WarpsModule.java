@@ -123,15 +123,26 @@ public final class WarpsModule extends EssentialsModule {
             if (world == null || name == null) {
                 continue;
             }
+            double x = legacy.getDouble("x");
+            double y = legacy.getDouble("y");
+            double z = legacy.getDouble("z");
+            double yaw = legacy.getDouble("yaw");
+            double pitch = legacy.getDouble("pitch");
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                    || !Double.isFinite(yaw) || !Double.isFinite(pitch)) {
+                plugin.getLogger().warning("Warps: skipping legacy warp '" + name
+                        + "' with non-finite coordinates");
+                continue;
+            }
             String id = source.getName().replace(".yml", "").toLowerCase(Locale.ROOT);
             String base = "warps." + id + ".";
             yaml.set(base + "name", name);
             yaml.set(base + "world", world);
-            yaml.set(base + "x", legacy.getDouble("x"));
-            yaml.set(base + "y", legacy.getDouble("y"));
-            yaml.set(base + "z", legacy.getDouble("z"));
-            yaml.set(base + "yaw", legacy.getDouble("yaw"));
-            yaml.set(base + "pitch", legacy.getDouble("pitch"));
+            yaml.set(base + "x", x);
+            yaml.set(base + "y", y);
+            yaml.set(base + "z", z);
+            yaml.set(base + "yaw", yaw);
+            yaml.set(base + "pitch", pitch);
             count++;
         }
         if (count > 0) {
@@ -156,9 +167,17 @@ public final class WarpsModule extends EssentialsModule {
         if (world == null) {
             return null;
         }
-        return new Location(world,
-                yaml.getDouble(base + "x"), yaml.getDouble(base + "y"), yaml.getDouble(base + "z"),
-                (float) yaml.getDouble(base + "yaw"), (float) yaml.getDouble(base + "pitch"));
+        double x = yaml.getDouble(base + "x");
+        double y = yaml.getDouble(base + "y");
+        double z = yaml.getDouble(base + "z");
+        double yaw = yaml.getDouble(base + "yaw");
+        double pitch = yaml.getDouble(base + "pitch");
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || !Double.isFinite(yaw) || !Double.isFinite(pitch)) {
+            // Do not turn a corrupt warp into a teleport to the world origin.
+            return null;
+        }
+        return new Location(world, x, y, z, (float) yaw, (float) pitch);
     }
 
     /* ------------------------------------------------------------------ */

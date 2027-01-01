@@ -695,8 +695,13 @@ public final class LegacyImporter {
                         skipped++;
                         continue;
                     }
+                    double exp = rows.getDouble("job_exp");
+                    if (!Double.isFinite(exp) || exp < 0) {
+                        skipped++;
+                        continue;
+                    }
                     yaml.set(path + ".level", Math.max(1, rows.getInt("job_level")));
-                    yaml.set(path + ".exp", rows.getDouble("job_exp"));
+                    yaml.set(path + ".exp", exp);
                     imported++;
                 }
             }

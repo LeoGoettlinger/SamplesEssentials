@@ -340,12 +340,22 @@ public final class ChunkyModule extends EssentialsModule {
             if (entry == null || tasks.containsKey(worldName)) {
                 continue;
             }
+            double centerX = entry.getDouble("center-x");
+            double centerZ = entry.getDouble("center-z");
+            double radiusX = entry.getDouble("radius-x");
+            double radiusZ = entry.getDouble("radius-z");
+            if (!Double.isFinite(centerX) || !Double.isFinite(centerZ)
+                    || !Double.isFinite(radiusX) || !Double.isFinite(radiusZ)) {
+                plugin.getLogger().warning("Chunky: skipping restored task for " + worldName
+                        + " with non-finite selection values");
+                continue;
+            }
             Selection restored = new Selection();
             restored.world = worldName;
-            restored.centerX = entry.getDouble("center-x");
-            restored.centerZ = entry.getDouble("center-z");
-            restored.radiusX = entry.getDouble("radius-x");
-            restored.radiusZ = entry.getDouble("radius-z");
+            restored.centerX = centerX;
+            restored.centerZ = centerZ;
+            restored.radiusX = radiusX;
+            restored.radiusZ = radiusZ;
             restored.shape = Shape.parse(entry.getString("shape", "SQUARE"));
             Task task = new Task(restored);
             // Fast-forward past already generated chunks without touching them again.

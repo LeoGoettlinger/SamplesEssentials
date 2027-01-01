@@ -161,17 +161,36 @@ public final class NpcsModule extends EssentialsModule implements Listener {
             npc.name = section.getString("name", key);
             npc.displayName = section.getString("displayName", npc.name);
             npc.world = section.getString("location.world", section.getString("world"));
-            npc.x = section.getDouble("location.x", section.getDouble("x"));
-            npc.y = section.getDouble("location.y", section.getDouble("y"));
-            npc.z = section.getDouble("location.z", section.getDouble("z"));
-            npc.yaw = (float) section.getDouble("location.yaw", section.getDouble("yaw"));
-            npc.pitch = (float) section.getDouble("location.pitch", section.getDouble("pitch"));
+            double x = section.getDouble("location.x", section.getDouble("x"));
+            double y = section.getDouble("location.y", section.getDouble("y"));
+            double z = section.getDouble("location.z", section.getDouble("z"));
+            double yaw = section.getDouble("location.yaw", section.getDouble("yaw"));
+            double pitch = section.getDouble("location.pitch", section.getDouble("pitch"));
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                    || !Double.isFinite(yaw) || !Double.isFinite(pitch)) {
+                plugin.getLogger().warning("NPC '" + key + "': non-finite location, skipping NPC");
+                continue;
+            }
+            npc.x = x;
+            npc.y = y;
+            npc.z = z;
+            npc.yaw = (float) yaw;
+            npc.pitch = (float) pitch;
             npc.glowing = section.getBoolean("glowing", false);
             npc.collidable = section.getBoolean("collidable", true);
-            npc.turnToPlayerDistance = section.getDouble("turnToPlayerDistance", 5);
-            npc.interactionCooldown = section.getDouble("interactionCooldown", 0);
-            npc.scale = section.getDouble("scale", 1);
-            npc.visibilityDistance = section.getDouble("visibility_distance", -1);
+            double turnDistance = section.getDouble("turnToPlayerDistance", 5);
+            double cooldown = section.getDouble("interactionCooldown", 0);
+            double scale = section.getDouble("scale", 1);
+            double visibility = section.getDouble("visibility_distance", -1);
+            if (!Double.isFinite(turnDistance) || !Double.isFinite(cooldown)
+                    || !Double.isFinite(scale) || !Double.isFinite(visibility)) {
+                plugin.getLogger().warning("NPC '" + key
+                        + "': non-finite numeric setting, using defaults");
+            }
+            npc.turnToPlayerDistance = finiteOrDefault(turnDistance, 5);
+            npc.interactionCooldown = finiteOrDefault(cooldown, 0);
+            npc.scale = finiteOrDefault(scale, 1);
+            npc.visibilityDistance = finiteOrDefault(visibility, -1);
             String typeName = section.getString("type", "VILLAGER");
             if (typeName.equalsIgnoreCase("PLAYER")) {
                 // packet-free renderer: fall back to a humanoid-shaped mob
