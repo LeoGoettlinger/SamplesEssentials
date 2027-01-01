@@ -116,6 +116,11 @@ public final class RankMenuModule extends EssentialsModule implements Listener {
             rank.rank = section.getString("rank", key);
             rank.name = section.getString("display-name", rank.rank);
             rank.price = section.getDouble("price", 0);
+            if (!Double.isFinite(rank.price)) {
+                plugin.getLogger().warning("Rank menu: skipping rank '" + key
+                        + "' with a non-finite price");
+                continue;
+            }
             rank.currency = section.getString("currency", "Vault");
             rank.slot = section.getInt("slot", 0);
             rank.weight = section.getInt("weight", 0);

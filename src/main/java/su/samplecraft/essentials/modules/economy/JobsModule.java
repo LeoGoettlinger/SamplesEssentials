@@ -174,9 +174,14 @@ public final class JobsModule extends EssentialsModule implements Listener {
                         if (entry == null) {
                             continue;
                         }
+                        double exp = entry.getDouble("exp", 0);
+                        double money = entry.getDouble("money", 0);
+                        if (!Double.isFinite(exp) || !Double.isFinite(money)) {
+                            plugin.getLogger().warning("Job '" + id + "': non-finite reward '" + key
+                                    + "', using 0 for invalid values");
+                        }
                         rewards.put(key.toLowerCase(Locale.ROOT), new Reward(
-                                entry.getDouble("exp", 0),
-                                entry.getDouble("money", 0)));
+                                finiteOrDefault(exp, 0), finiteOrDefault(money, 0)));
                     }
                     job.actions.put(action.toLowerCase(Locale.ROOT), rewards);
                 }
@@ -207,9 +212,15 @@ public final class JobsModule extends EssentialsModule implements Listener {
             }
             Map<String, double[]> data = new LinkedHashMap<>();
             for (String job : section.getKeys(false)) {
-                data.put(job, new double[]{
+                double[] state = new double[]{
                         section.getDouble(job + ".level", 1),
-                        section.getDouble(job + ".exp", 0)});
+                        section.getDouble(job + ".exp", 0)};
+                if (!su.samplecraft.essentials.util.JobProgress.isSane(state)) {
+                    plugin.getLogger().warning("Jobs: invalid stored progress for " + uuid + "/" + job
+                            + ", resetting to level 1");
+                    state = new double[]{1, 0};
+                }
+                data.put(job, state);
             }
             try {
                 progress.put(UUID.fromString(uuid), data);

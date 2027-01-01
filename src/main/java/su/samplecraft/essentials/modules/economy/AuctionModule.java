@@ -151,6 +151,11 @@ public final class AuctionModule extends EssentialsModule implements Listener {
                 listing.highestBidder = bidder == null ? null : UUID.fromString(bidder);
                 listing.highestBidderName = storage.yaml().getString(path + ".highest-bidder-name");
                 listing.highestBid = storage.yaml().getDouble(path + ".highest-bid");
+                if (!Double.isFinite(listing.price) || !Double.isFinite(listing.highestBid)) {
+                    plugin.getLogger().warning("Auction: skipping listing " + key
+                            + " with a non-finite price or bid");
+                    continue;
+                }
                 listing.listed = storage.yaml().getLong(path + ".listed");
                 listing.expires = storage.yaml().getLong(path + ".expires");
                 listing.claimDeadline = storage.yaml().getLong(path + ".claim-deadline");

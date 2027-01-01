@@ -323,6 +323,15 @@ class MoneyTest {
         }
 
         @ParameterizedTest(name = "[{index}] amount={0}")
+        @ValueSource(doubles = {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY})
+        @DisplayName("rejects non-finite amounts without calling the backend")
+        void rejectsNonFinite(double amount) {
+            FakeEconomy economy = new FakeEconomy(true, true);
+            assertFalse(Money.take(economy, PLAYER, amount));
+            assertFalse(economy.withdrawCalled);
+        }
+
+        @ParameterizedTest(name = "[{index}] amount={0}")
         @ValueSource(doubles = {0, -1, -0.01})
         @DisplayName("takes nothing for a non-positive amount and still reports success")
         void nonPositiveIsNoOp(double amount) {
@@ -368,6 +377,15 @@ class MoneyTest {
         @DisplayName("does not deposit without an economy")
         void noEconomy() {
             assertFalse(Money.give(null, PLAYER, 10));
+        }
+
+        @ParameterizedTest(name = "[{index}] amount={0}")
+        @ValueSource(doubles = {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY})
+        @DisplayName("rejects non-finite amounts without calling the backend")
+        void rejectsNonFinite(double amount) {
+            FakeEconomy economy = new FakeEconomy(true, true);
+            assertFalse(Money.give(economy, PLAYER, amount));
+            assertFalse(economy.depositCalled);
         }
 
         @ParameterizedTest(name = "[{index}] amount={0}")

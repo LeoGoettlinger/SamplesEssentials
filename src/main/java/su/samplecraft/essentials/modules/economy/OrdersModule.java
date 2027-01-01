@@ -108,14 +108,21 @@ public final class OrdersModule extends EssentialsModule {
                     if (template == null) {
                         continue;
                     }
+                    double price = storage.yaml().getDouble("orders." + key + ".price");
+                    double total = storage.yaml().getDouble("orders." + key + ".total");
+                    if (!Double.isFinite(price) || !Double.isFinite(total)) {
+                        plugin.getLogger().warning("Orders: skipping order " + key
+                                + " with a non-finite price or total");
+                        continue;
+                    }
                     orders.put(id, new Order(id,
                             UUID.fromString(storage.yaml().getString("orders." + key + ".buyer", id.toString())),
                             storage.yaml().getString("orders." + key + ".buyer-name", "?"),
                             template,
                             storage.yaml().getInt("orders." + key + ".amount"),
                             storage.yaml().getInt("orders." + key + ".fulfilled"),
-                            storage.yaml().getDouble("orders." + key + ".price"),
-                            storage.yaml().getDouble("orders." + key + ".total"),
+                            price,
+                            total,
                             storage.yaml().getLong("orders." + key + ".created"),
                             storage.yaml().getLong("orders." + key + ".expires"),
                             Status.valueOf(storage.yaml().getString("orders." + key + ".status", "ACTIVE"))));

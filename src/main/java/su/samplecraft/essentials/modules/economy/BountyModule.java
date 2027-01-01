@@ -83,7 +83,10 @@ public final class BountyModule extends EssentialsModule implements Listener {
     /* ------------------------------------------------------------------ */
 
     private double bounty(UUID target) {
-        return storage.yaml().getDouble("targets." + target + ".amount", 0.0);
+        double amount = storage.yaml().getDouble("targets." + target + ".amount", 0.0);
+        // A poisoned stored bounty must not reach claim() or the economy. Treat it as
+        // no bounty; a later addBounty call overwrites it with a fresh valid total.
+        return Double.isFinite(amount) && amount > 0 ? amount : 0;
     }
 
     private long timestamp(UUID target) {
@@ -125,7 +128,7 @@ public final class BountyModule extends EssentialsModule implements Listener {
         for (String key : section.getKeys(false)) {
             try {
                 UUID id = UUID.fromString(key);
-                double amount = section.getDouble(key + ".amount", 0.0);
+                double amount = finiteOrDefault(section.getDouble(key + ".amount", 0.0), 0.0);
                 if (amount > 0) {
                     entries.add(Map.entry(id, amount));
                 }

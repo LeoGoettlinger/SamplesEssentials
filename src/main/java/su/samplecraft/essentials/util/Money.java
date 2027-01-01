@@ -98,6 +98,9 @@ public final class Money {
         if (economy == null) {
             return false;
         }
+        if (!Double.isFinite(amount)) {
+            return false;
+        }
         if (amount <= 0) {
             return true;
         }
@@ -111,6 +114,9 @@ public final class Money {
     /** Pays the amount if the economy accepted it; returns whether it did. */
     public static boolean give(Economy economy, OfflinePlayer player, double amount) {
         if (economy == null) {
+            return false;
+        }
+        if (!Double.isFinite(amount)) {
             return false;
         }
         if (amount <= 0) {
