@@ -145,8 +145,18 @@ and Rewards reward-number parsing, auction browse-page state, finite configurati
 fallbacks, and economy transaction guards.
 
 These are unit tests, not a Paper server integration test. They do not start a
-server or load a real server configuration; that still needs a JDK 25/Paper
-environment.
+server or load a real server configuration.
+
+### Paper console smoke test
+
+The manual **Paper E2E** GitHub Actions workflow starts a disposable real Paper
+26.2 build 135 server with Java 25, installs the freshly built plugin and runs
+`samplese version` and `samplese status` through the server console. The Paper
+jar is SHA-256 checked, and the server log is uploaded as an artifact. It uses
+`online-mode=false` and does not join a player or test inventory behaviour yet.
+
+Run it from **Actions → Paper E2E → Run workflow**. It is intentionally separate
+from the normal build so a server start is not required for every push.
 
 ## Folder layout on the server
 

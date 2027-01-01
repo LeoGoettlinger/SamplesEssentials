@@ -1,0 +1,52 @@
+name: Paper E2E
+
+on:
+  workflow_dispatch:
+
+jobs:
+  paper-console-smoke:
+    name: Paper 26.2 console smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build plugin jar
+        run: ./gradlew --no-daemon --console=plain jar
+
+      - name: Download and verify Paper 26.2 build 135
+        env:
+          PAPER_URL: https://fill-data.papermc.io/v1/objects/ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1/paper-26.2-135.jar
+          PAPER_SHA256: ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/paper"
+          curl -fsSL "$PAPER_URL" -o "$RUNNER_TEMP/paper/paper.jar"
+          echo "$PAPER_SHA256  $RUNNER_TEMP/paper/paper.jar" | sha256sum -c -
+
+      - name: Run real Paper console smoke test
+        env:
+          E2E_RESULTS_DIR: ${{ runner.temp }}/samplesessentials-e2e-results
+        run: |
+          set -euo pipefail
+          plugin_jar=$(find build/libs -maxdepth 1 -name 'SamplesEssentials-*.jar' -print -quit)
+          test -n "$plugin_jar"
+          bash scripts/paper-e2e.sh "$plugin_jar" "$RUNNER_TEMP/paper/paper.jar"
+
+      - name: Upload Paper log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: paper-e2e-log
+          path: ${{ runner.temp }}/samplesessentials-e2e-results/
+          if-no-files-found: warn
