@@ -15,3 +15,6 @@ decompiled-tmp/
 # sqlite scratch files created by reading the legacy databases
 *.db-wal
 *.db-shm
+
+# Node dependencies for the optional Paper player E2E
+scripts/node_modules/

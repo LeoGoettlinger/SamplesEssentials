@@ -154,10 +154,11 @@ disposable real Paper 26.2 build 135 server with Java 25, installs the freshly
 built plugin and runs `samplese version` and `samplese status` through the server
 console. A Mineflayer 26.1 client then joins through the SHA-256-checked
 ViaVersion/ViaBackwards 5.13.2 translation plugins, verifies the first-join
-starter-kit inventory and runs `/samplese version` as a player. Paper, Via and
-Node dependencies are pinned; `paper.log` and `player.log` are uploaded as
-artifacts. The test server uses `online-mode=false`; it is not a full gameplay or
-multi-player test.
+starter-kit inventory and runs `/samplese version` as a player. The disposable
+offline bot is granted operator status only for this admin command; normal player
+permissions are unchanged. Paper, Via and Node dependencies are pinned; `paper.log`
+and `player.log` are uploaded as artifacts. The test server uses
+`online-mode=false`; it is not a full gameplay or multi-player test.
 
 Run it from **Actions → Build SamplesEssentials → Run workflow**, select the branch
 and enable **Paper E2E**. The normal Gradle build runs first; pushes do not start a

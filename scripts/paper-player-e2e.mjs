@@ -69,7 +69,12 @@ bot.on('spawn', () => {
 
 bot.on('messagestr', (message) => {
   messages.push(message);
-  if (commandSent && message.includes('Version') && message.includes('1.0.0')) {
+  if (!commandSent) return;
+  if (/unknown or incomplete command|no permission/i.test(message)) {
+    fail(new Error(`Player command was rejected: ${message}`));
+    return;
+  }
+  if (message.includes('Version') && message.includes('1.0.0')) {
     finish(0, `Player inventory and command E2E passed: ${message}`);
   }
 });
@@ -88,7 +93,7 @@ function checkInventory() {
   for (const item of snapshot()) {
     counts.set(item.name, (counts.get(item.name) || 0) + item.count);
   }
-  const complete = [...expectedKit].every(([name, amount]) => (counts.get(name) || 0) >= amount);
+  const complete = [...expectedKit].every(([name, amount]) => counts.get(name) === amount);
   if (!complete) return;
   commandSent = true;
   if (poll) clearInterval(poll);

@@ -114,8 +114,14 @@ if [[ -n ${E2E_PLAYER_SCRIPT:-} ]]; then
         echo "Player E2E script not found: $E2E_PLAYER_SCRIPT" >&2
         exit 2
     fi
+    # /samplese is an admin command. Grant only this disposable offline test
+    # account the existing permission before the bot joins; do not weaken the
+    # plugin's command permissions for normal players.
+    E2E_USERNAME=${E2E_USERNAME:-E2EBot}
+    printf 'op %s\n' "$E2E_USERNAME" >&3
+    sleep 1
     echo "Starting real player and inventory smoke test"
-    if ! node "$E2E_PLAYER_SCRIPT" >"$PLAYER_LOG" 2>&1; then
+    if ! E2E_USERNAME="$E2E_USERNAME" node "$E2E_PLAYER_SCRIPT" >"$PLAYER_LOG" 2>&1; then
         cat "$PLAYER_LOG" >&2
         echo "Player E2E failed; see ${RESULT_DIR:-$WORK_DIR}/player.log" >&2
         exit 1
