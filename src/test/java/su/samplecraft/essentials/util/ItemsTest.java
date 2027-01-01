@@ -64,6 +64,18 @@ class ItemsTest {
             assertEquals(3, fake.added.size());
             assertSame(overflow, fake.dropped.get(0));
             assertSame(alsoOverflow, fake.dropped.get(1));
+            assertEquals(List.of("dropItemNaturally", "dropItemNaturally"), fake.dropMethods);
+        }
+
+        @Test
+        @DisplayName("giveOrDropAt preserves the legacy exact-position drop")
+        void exactDropUsesDropItem() {
+            ItemStack overflow = stack();
+            FakePlayer fake = new FakePlayer(new LinkedHashMap<>(Map.of(0, overflow)));
+
+            assertEquals(1, Items.giveOrDropAt(fake.player, stack()));
+            assertEquals(List.of("dropItem"), fake.dropMethods);
+            assertSame(overflow, fake.dropped.get(0));
         }
 
         @Test
@@ -113,11 +125,12 @@ class ItemsTest {
         }
     }
 
-    /** The three Bukkit calls used by Items, with the inventory result under test control. */
+    /** The Bukkit calls used by Items, with the inventory result under test control. */
     private static final class FakePlayer {
         private final Player player;
         private final List<ItemStack> added = new ArrayList<>();
         private final List<ItemStack> dropped = new ArrayList<>();
+        private final List<String> dropMethods = new ArrayList<>();
 
         private FakePlayer(Map<Integer, ItemStack> leftover) {
             PlayerInventory inventory = proxy(PlayerInventory.class, (proxy, method, args) -> {
@@ -128,7 +141,8 @@ class ItemsTest {
                 return objectMethod(proxy, method, args);
             });
             World world = proxy(World.class, (proxy, method, args) -> {
-                if (method.getName().equals("dropItemNaturally")) {
+                if (method.getName().equals("dropItemNaturally") || method.getName().equals("dropItem")) {
+                    dropMethods.add(method.getName());
                     dropped.add((ItemStack) args[1]);
                     return null;
                 }

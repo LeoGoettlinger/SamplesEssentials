@@ -25,10 +25,30 @@ public final class Items {
      * Never loses an item; returns the number of stacks that had to be dropped.
      */
     public static int giveOrDrop(Player player, ItemStack... stacks) {
+        return handoff(player, true, stacks);
+    }
+
+    /**
+     * Adds the stacks and drops leftovers with {@code World.dropItem} at the
+     * player's exact location.
+     *
+     * <p>This preserves the AxTrade/AxAFKZone hand-off behaviour. Use
+     * {@link #giveOrDrop(Player, ItemStack...)} when a natural, scattered drop is
+     * wanted instead.
+     */
+    public static int giveOrDropAt(Player player, ItemStack... stacks) {
+        return handoff(player, false, stacks);
+    }
+
+    private static int handoff(Player player, boolean naturally, ItemStack... stacks) {
         Map<Integer, ItemStack> leftover = player.getInventory().addItem(stacks);
         int dropped = 0;
         for (ItemStack rest : leftover.values()) {
-            player.getWorld().dropItemNaturally(player.getLocation(), rest);
+            if (naturally) {
+                player.getWorld().dropItemNaturally(player.getLocation(), rest);
+            } else {
+                player.getWorld().dropItem(player.getLocation(), rest);
+            }
             dropped++;
         }
         return dropped;

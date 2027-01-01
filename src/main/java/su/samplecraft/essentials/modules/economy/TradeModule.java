@@ -26,6 +26,7 @@ import org.bukkit.permissions.PermissionDefault;
 import org.jetbrains.annotations.NotNull;
 import su.samplecraft.essentials.SamplesEssentials;
 import su.samplecraft.essentials.module.EssentialsModule;
+import su.samplecraft.essentials.util.Items;
 import su.samplecraft.essentials.util.Text;
 
 import java.util.ArrayList;
@@ -358,13 +359,10 @@ public final class TradeModule extends EssentialsModule implements Listener {
         trades.remove(trade);
         tradesByPlayer.remove(trade.first);
         tradesByPlayer.remove(trade.second);
-        // Return what could not fit so nothing is ever lost.
-        for (ItemStack leftover : first.getInventory().addItem(toFirst.toArray(ItemStack[]::new)).values()) {
-            first.getWorld().dropItem(first.getLocation(), leftover);
-        }
-        for (ItemStack leftover : second.getInventory().addItem(toSecond.toArray(ItemStack[]::new)).values()) {
-            second.getWorld().dropItem(second.getLocation(), leftover);
-        }
+        // Return what could not fit so nothing is ever lost. AxTrade used an exact
+        // drop at the player's location, rather than a naturally scattered drop.
+        Items.giveOrDropAt(first, toFirst.toArray(ItemStack[]::new));
+        Items.giveOrDropAt(second, toSecond.toArray(ItemStack[]::new));
         reply(first, "completed", "player", second.getName());
         reply(second, "completed", "player", first.getName());
         if (cfgBool("enable-trade-summaries", true)) {
@@ -458,6 +456,9 @@ public final class TradeModule extends EssentialsModule implements Listener {
             }
             return;
         }
+        // Offline recovery is deliberately a natural drop at the saved trade
+        // location, not an online player hand-off. Keep it separate from
+        // giveOrDropAt, which preserves AxTrade's exact player-location behaviour.
         for (ItemStack stack : stacks) {
             world.dropItemNaturally(where, stack);
         }
@@ -514,9 +515,7 @@ public final class TradeModule extends EssentialsModule implements Listener {
 
     private void returnItems(Player player, Iterable<ItemStack> items) {
         for (ItemStack item : items) {
-            for (ItemStack leftover : player.getInventory().addItem(item.clone()).values()) {
-                player.getWorld().dropItem(player.getLocation(), leftover);
-            }
+            Items.giveOrDropAt(player, item.clone());
         }
     }
 
@@ -697,9 +696,7 @@ public final class TradeModule extends EssentialsModule implements Listener {
             if (mine.containsKey(storageKey)) {
                 ItemStack removed = mine.remove(storageKey);
                 if (removed != null) {
-                    for (ItemStack leftover : player.getInventory().addItem(removed).values()) {
-                        player.getWorld().dropItem(player.getLocation(), leftover);
-                    }
+                    Items.giveOrDropAt(player, removed);
                 }
             } else {
                 ItemStack cursor = event.getCursor();

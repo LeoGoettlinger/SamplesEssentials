@@ -137,12 +137,12 @@ a GitHub release.
 Run the JUnit 5 suite locally with `./gradlew test`. CI runs `./gradlew build` on
 pushes and pull requests; on pushes it publishes `docs/build-log.txt` with the jar.
 
-The current suite has **142 test declarations in 11 classes** (a parameterized test
+The current suite has **143 test declarations in 11 classes** (a parameterized test
 counts as one declaration). It covers formula parsing and level-range validation,
 text and money parsing, job progress and requirements, legacy importer number
-conversions, inventory hand-off, LevelTools and Rewards reward-number parsing,
-auction browse-page state, finite configuration fallbacks, and economy transaction
-guards.
+conversions, inventory hand-off (including exact-position legacy drops), LevelTools
+and Rewards reward-number parsing, auction browse-page state, finite configuration
+fallbacks, and economy transaction guards.
 
 These are unit tests, not a Paper server integration test. They do not start a
 server or load a real server configuration; that still needs a JDK 25/Paper

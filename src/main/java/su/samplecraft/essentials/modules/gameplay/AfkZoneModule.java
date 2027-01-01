@@ -447,9 +447,8 @@ public final class AfkZoneModule extends EssentialsModule implements Listener {
                         command.replace("%player%", player.getName()));
             }
             for (ItemStack stack : reward.items()) {
-                for (ItemStack leftover : player.getInventory().addItem(stack.clone()).values()) {
-                    player.getWorld().dropItem(player.getLocation(), leftover);
-                }
+                // AxAFKZone drops overflow at the exact player location.
+                Items.giveOrDropAt(player, stack.clone());
             }
         }
 
