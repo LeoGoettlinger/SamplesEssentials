@@ -22,6 +22,7 @@ import org.jetbrains.annotations.NotNull;
 import su.samplecraft.essentials.SamplesEssentials;
 import su.samplecraft.essentials.module.EssentialsModule;
 import su.samplecraft.essentials.util.Money;
+import su.samplecraft.essentials.util.Requirements;
 import net.kyori.adventure.text.Component;
 import su.samplecraft.essentials.util.Text;
 
@@ -206,9 +207,17 @@ public final class ClansModule extends EssentialsModule implements Listener {
                 }
             }
             clan.leaderName = section.getString("leader-name", "?");
-            clan.bank = section.getDouble("bank", 0);
+            double storedBank = section.getDouble("bank", 0);
+            clan.bank = finiteOrDefault(storedBank, 0);
+            if (storedBank != clan.bank) {
+                plugin.getLogger().warning("Clan '" + key + "': non-finite bank value, using 0");
+            }
             clan.level = Math.max(1, section.getInt("level", 1));
-            clan.xp = section.getDouble("xp", 0);
+            double storedXp = section.getDouble("xp", 0);
+            clan.xp = finiteOrDefault(storedXp, 0);
+            if (storedXp != clan.xp) {
+                plugin.getLogger().warning("Clan '" + key + "': non-finite XP value, using 0");
+            }
             clan.kills = section.getInt("kills", 0);
             clan.deaths = section.getInt("deaths", 0);
             clan.allies.addAll(section.getStringList("allies"));
@@ -218,11 +227,21 @@ public final class ClansModule extends EssentialsModule implements Listener {
             clan.tagColor = section.getString("tag-color", "&7");
             clan.lastUpkeep = section.getLong("last-upkeep", 0L);
             if (section.isString("base.world")) {
-                clan.baseWorld = section.getString("base.world");
-                clan.baseX = section.getDouble("base.x");
-                clan.baseY = section.getDouble("base.y");
-                clan.baseZ = section.getDouble("base.z");
-                clan.baseYaw = (float) section.getDouble("base.yaw");
+                double baseX = section.getDouble("base.x");
+                double baseY = section.getDouble("base.y");
+                double baseZ = section.getDouble("base.z");
+                double baseYaw = section.getDouble("base.yaw");
+                if (Double.isFinite(baseX) && Double.isFinite(baseY) && Double.isFinite(baseZ)
+                        && Double.isFinite(baseYaw)) {
+                    clan.baseWorld = section.getString("base.world");
+                    clan.baseX = baseX;
+                    clan.baseY = baseY;
+                    clan.baseZ = baseZ;
+                    clan.baseYaw = (float) baseYaw;
+                } else {
+                    plugin.getLogger().warning("Clan '" + key
+                            + "': non-finite base coordinates, ignoring base location");
+                }
             }
             ConfigurationSection members = section.getConfigurationSection("members");
             if (members != null) {
@@ -406,12 +425,18 @@ public final class ClansModule extends EssentialsModule implements Listener {
             org.bukkit.configuration.ConfigurationSection reward =
                     config().getConfigurationSection("level-rewards." + clan.level);
             if (reward != null) {
-                clan.bank += reward.getDouble("bank", 0);
+                double configuredBank = reward.getDouble("bank", 0);
+                double rewardBank = finiteOrDefault(configuredBank, 0);
+                if (configuredBank != rewardBank) {
+                    plugin.getLogger().warning("Clan '" + clan.name + "': level-rewards."
+                            + clan.level + ".bank is not finite, using 0");
+                }
+                clan.bank += rewardBank;
                 String message = reward.getString("message");
                 if (message != null && !message.isBlank()) {
                     forEachMember(clan, member -> member.sendMessage(Text.parse(message
                             .replace("%level%", String.valueOf(clan.level))
-                            .replace("%bank%", format(reward.getDouble("bank", 0))))));
+                            .replace("%bank%", format(rewardBank)))));
                 }
                 for (String command : reward.getStringList("commands")) {
                     plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(),
@@ -1518,7 +1543,11 @@ public final class ClansModule extends EssentialsModule implements Listener {
                         return true;
                     }
                     try {
-                        addXp(clan, Double.parseDouble(args[2]));
+                        double amount = Double.parseDouble(args[2]);
+                        if (!Requirements.isUsable(amount)) {
+                            throw new NumberFormatException("not a usable XP amount");
+                        }
+                        addXp(clan, amount);
                     } catch (NumberFormatException e) {
                         sender.sendMessage(Text.parse(msg("admin-usage")));
                         return true;

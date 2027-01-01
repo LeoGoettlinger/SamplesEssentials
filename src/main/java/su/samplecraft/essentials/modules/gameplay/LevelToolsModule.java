@@ -215,7 +215,16 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
     }
 
     private XpRange readRange(org.bukkit.configuration.ConfigurationSection section, String path) {
-        return new XpRange(section.getDouble(path + ".min", 1.0), section.getDouble(path + ".max", 1.0));
+        double min = section.getDouble(path + ".min", 1.0);
+        double max = section.getDouble(path + ".max", 1.0);
+        if (!Double.isFinite(min) || !Double.isFinite(max)) {
+            // nextDouble(min, max) rejects non-finite bounds, and an infinite XP gain
+            // would otherwise let one trigger walk the item through every level.
+            plugin.getLogger().warning("Level tools: XP range '" + path
+                    + "' contains a non-finite value, using 1..1");
+            return new XpRange(1.0, 1.0);
+        }
+        return new XpRange(min, max);
     }
 
     /* ------------------------------------------------------------------ */

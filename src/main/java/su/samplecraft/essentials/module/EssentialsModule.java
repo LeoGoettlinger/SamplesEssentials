@@ -14,6 +14,8 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Base class of every module.
@@ -47,6 +49,8 @@ public abstract class EssentialsModule {
     private boolean enabled;
     /** Plain-text titles of menus this module opens, so disable() can close them. */
     private final java.util.Set<String> ownedViewTitles = new java.util.HashSet<>();
+    /** Non-finite config values are reported once per key until the next reload. */
+    private final Set<String> nonFiniteConfigWarnings = ConcurrentHashMap.newKeySet();
 
     protected EssentialsModule(String categoria, String name, String legacySource, String description) {
         this.categoria = categoria;
@@ -423,6 +427,7 @@ public abstract class EssentialsModule {
 
     protected void reloadConfig() {
         this.config = YamlConfiguration.loadConfiguration(getConfigFile());
+        nonFiniteConfigWarnings.clear();
     }
 
     /**
@@ -451,7 +456,20 @@ public abstract class EssentialsModule {
     }
 
     protected double cfgDouble(String path, double def) {
-        return config.getDouble(path, def);
+        double value = config.getDouble(path, def);
+        if (Double.isFinite(value)) {
+            return value;
+        }
+        if (nonFiniteConfigWarnings.add(getKey() + "/" + path)) {
+            plugin.getLogger().warning("Module '" + getKey() + "': config '" + path
+                    + "' is not finite (" + value + "), using default " + def);
+        }
+        return def;
+    }
+
+    /** Replaces NaN and infinities without rejecting zero or negative finite values. */
+    protected static double finiteOrDefault(double value, double fallback) {
+        return Double.isFinite(value) ? value : fallback;
     }
 
     protected String cfgString(String path, String def) {
