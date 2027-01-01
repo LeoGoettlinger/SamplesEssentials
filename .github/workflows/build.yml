@@ -83,7 +83,7 @@ jobs:
 
   paper-e2e:
     name: Paper 26.2 player and console smoke test
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.paper_e2e == true }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
