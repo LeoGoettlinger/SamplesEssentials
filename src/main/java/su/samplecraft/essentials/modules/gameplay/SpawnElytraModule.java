@@ -16,6 +16,7 @@ import su.samplecraft.essentials.module.EssentialsModule;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -37,6 +38,8 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
      * wrong one either hands out permanent survival flight or strips creative flight.
      */
     private final java.util.Set<UUID> grantedFlight = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Runtime config reads are frequent; report each invalid key only once per load. */
+    private final Set<String> numericWarnings = ConcurrentHashMap.newKeySet();
 
     public SpawnElytraModule(su.samplecraft.essentials.SamplesEssentials plugin) {
         super("gameplay", "spawnelytra", "spawnelytra-1.5.jar", "Elytra gliding inside configured spawn areas with boosts");
@@ -44,6 +47,7 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
 
     @Override
     protected void onEnable() {
+        numericWarnings.clear();
         ensurePermission("samplese.spawnelytra", "Manage the spawn elytra", org.bukkit.permissions.PermissionDefault.OP);
         command("spawnelytra", (sender, command, label, args) -> {
             if (!sender.hasPermission("samplese.spawnelytra")) {
@@ -72,6 +76,12 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
         listen(this);
     }
 
+    @Override
+    protected void reloadConfig() {
+        super.reloadConfig();
+        numericWarnings.clear();
+    }
+
     private ConfigurationSection worldConfig(Player player) {
         String world = player.getWorld().getName();
         ConfigurationSection section = config().getConfigurationSection("worlds." + world);
@@ -79,6 +89,19 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
             section = config().getConfigurationSection("worlds.default");
         }
         return section != null && section.getBoolean("enabled", true) ? section : null;
+    }
+
+    /** Returns null for a non-finite value and logs each config key only once per load. */
+    private Double finiteDouble(ConfigurationSection section, String path, double def) {
+        double value = section.getDouble(path, def);
+        if (Double.isFinite(value)) {
+            return value;
+        }
+        String key = section.getCurrentPath() + "." + path;
+        if (numericWarnings.add(key)) {
+            plugin.getLogger().warning("SpawnElytra: '" + key + "' is not finite");
+        }
+        return null;
     }
 
     private boolean inArea(Player player, ConfigurationSection world) {
@@ -91,25 +114,42 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
         // explicit 0/64/0 coordinates, so the mode has to be honoured - asking for
         // the coordinates with a spawn fallback silently centres the area on 0/0.
         boolean autoCentre = "auto".equalsIgnoreCase(area.getString("mode", "auto"));
-        if ("circular".equalsIgnoreCase(area.getString("area_type", "circular"))
-                && (autoCentre || (area.getDouble("x2", 0) == 0 && area.getDouble("y2", 0) == 0
-                        && area.getDouble("z2", 0) == 0))) {
-            Location spawn = player.getWorld().getSpawnLocation();
-            Location center = autoCentre
-                    ? spawn
-                    : new Location(player.getWorld(),
-                            area.getDouble("x", spawn.getX()),
-                            area.getDouble("y", spawn.getY()),
-                            area.getDouble("z", spawn.getZ()));
-            double radius = world.getDouble("radius", 100);
-            return center.distanceSquared(location) <= radius * radius;
+        Double x2 = finiteDouble(area, "x2", 0);
+        Double y2 = finiteDouble(area, "y2", 0);
+        Double z2 = finiteDouble(area, "z2", 0);
+        if (x2 == null || y2 == null || z2 == null) {
+            return false;
         }
-        double minX = Math.min(area.getDouble("x", 0), area.getDouble("x2", 0));
-        double maxX = Math.max(area.getDouble("x", 0), area.getDouble("x2", 0));
-        double minY = Math.min(area.getDouble("y", 0), area.getDouble("y2", 0));
-        double maxY = Math.max(area.getDouble("y", 0), area.getDouble("y2", 0));
-        double minZ = Math.min(area.getDouble("z", 0), area.getDouble("z2", 0));
-        double maxZ = Math.max(area.getDouble("z", 0), area.getDouble("z2", 0));
+        if ("circular".equalsIgnoreCase(area.getString("area_type", "circular"))
+                && (autoCentre || (x2 == 0 && y2 == 0 && z2 == 0))) {
+            Location spawn = player.getWorld().getSpawnLocation();
+            Location center;
+            if (autoCentre) {
+                center = spawn;
+            } else {
+                Double x = finiteDouble(area, "x", spawn.getX());
+                Double y = finiteDouble(area, "y", spawn.getY());
+                Double z = finiteDouble(area, "z", spawn.getZ());
+                if (x == null || y == null || z == null) {
+                    return false;
+                }
+                center = new Location(player.getWorld(), x, y, z);
+            }
+            Double radius = finiteDouble(world, "radius", 100);
+            return radius != null && center.distanceSquared(location) <= radius * radius;
+        }
+        Double x = finiteDouble(area, "x", 0);
+        Double y = finiteDouble(area, "y", 0);
+        Double z = finiteDouble(area, "z", 0);
+        if (x == null || y == null || z == null) {
+            return false;
+        }
+        double minX = Math.min(x, x2);
+        double maxX = Math.max(x, x2);
+        double minY = Math.min(y, y2);
+        double maxY = Math.max(y, y2);
+        double minZ = Math.min(z, z2);
+        double maxZ = Math.max(z, z2);
         return location.getX() >= minX && location.getX() <= maxX
                 && location.getY() >= minY && location.getY() <= maxY
                 && location.getZ() >= minZ && location.getZ() <= maxZ;
@@ -314,7 +354,8 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
         if (used >= max) {
             return;
         }
-        double strength = boost.getDouble("strength", 4.0);
+        Double configuredStrength = finiteDouble(boost, "strength", 4.0);
+        double strength = configuredStrength == null ? 4.0 : configuredStrength;
         Vector direction = "upward".equalsIgnoreCase(boost.getString("direction", "forward"))
                 ? new Vector(0, strength, 0)
                 : player.getLocation().getDirection().multiply(strength);
@@ -350,11 +391,19 @@ public final class SpawnElytraModule extends EssentialsModule implements Listene
         }
         int vertical = Math.max(4, cfgInt("visualization.vertical_range", 20));
         int step = Math.max(2, cfgInt("visualization.update_frequency", 10));
-        double x1 = area.getDouble("x", player.getLocation().getX());
-        double y1 = area.getDouble("y", player.getLocation().getY());
-        double z1 = area.getDouble("z", player.getLocation().getZ());
-        double x2 = area.getDouble("x2", x1 + 50);
-        double z2 = area.getDouble("z2", z1 + 50);
+        Double x1 = finiteDouble(area, "x", player.getLocation().getX());
+        Double y1 = finiteDouble(area, "y", player.getLocation().getY());
+        Double z1 = finiteDouble(area, "z", player.getLocation().getZ());
+        if (x1 == null || y1 == null || z1 == null) {
+            stopVisualization(player);
+            return;
+        }
+        Double x2 = finiteDouble(area, "x2", x1 + 50);
+        Double z2 = finiteDouble(area, "z2", z1 + 50);
+        if (x2 == null || z2 == null) {
+            stopVisualization(player);
+            return;
+        }
         org.bukkit.scheduler.BukkitTask previous = visualizations.remove(player.getUniqueId());
         if (previous != null) {
             previous.cancel();
