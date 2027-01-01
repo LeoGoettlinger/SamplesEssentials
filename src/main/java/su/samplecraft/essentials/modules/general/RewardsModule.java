@@ -38,8 +38,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *       {@code upcoming-category} display, the {@code default} fallback day and
  *       {@code reward-mode: streak},</li>
  *   <li>{@code playtime-rewards} / {@code playtime-rewards-daily} — goals are granted
- *       when a player reaches {@code play-minutes}; the check runs every
- *       {@code refresh-time} minutes and resets every {@code reset-playtime-at} days,</li>
+ *       when a player reaches {@code play-minutes}; {@code repeat} and
+ *       {@code repeats-until} support repeated goals, the check runs every
+ *       {@code refresh-time} minutes and resets every {@code reset-playtime-at} days
+ *       ({@code 0} disables the reset),</li>
  *   <li>GUI: one button per day with {@code display-item} material/amount/lore and the
  *       claimed/unclaimed placeholders, click claims all claimable rewards, rewards
  *       of type {@code item} are given directly (+ {@code redeem-sound}),</li>
@@ -50,11 +52,15 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>reminder broadcast every {@code reminder-period} seconds when rewards are
  *       claimable (config {@code reminder} message, optional sound).</li>
  * </ul>
+ * <p>Date-based daily collections, the separate global-playtime module and the
+ * original advanced GUI templates are not ported yet; their keys must not be
+ * mistaken for implemented switches.</p>
  */
 public final class RewardsModule extends EssentialsModule implements Listener {
 
     private static final class RewardDefinition {
         int amount = 1;
+        int priority = 0;
         Material material = Material.CHEST;
         List<String> lore = new ArrayList<>();
         String sound = "";
@@ -68,10 +74,17 @@ public final class RewardsModule extends EssentialsModule implements Listener {
     private org.bukkit.configuration.file.YamlConfiguration dailyFile;
     private final RewardDefinition defaultDaily = new RewardDefinition();
     private final List<TimedGoal> playtimeGoals = new ArrayList<>();
+    private org.bukkit.configuration.file.YamlConfiguration playtimeFile;
+    private int playtimeRefreshMinutes = 1;
+    private int playtimeResetDays = 1;
+    private boolean playtimeNotifications = true;
     private final Map<UUID, PlayerData> data = new ConcurrentHashMap<>();
     private final Map<UUID, String> openGuis = new ConcurrentHashMap<>();
 
-    private record TimedGoal(int minutes, RewardDefinition definition) {
+    private record TimedGoal(int minutes, int repeat, Integer repeatsUntil, RewardDefinition definition) {
+        long amountAvailableAt(long playtime) {
+            return RewardsModule.amountAvailableAt(playtime, minutes, repeat, repeatsUntil);
+        }
     }
 
     private static final class PlayerData {
@@ -82,7 +95,8 @@ public final class RewardsModule extends EssentialsModule implements Listener {
         long playtimeTotalMinutes = 0L;
         long joinTime = 0L;
         long dayStart = 0L;
-        final java.util.Set<Integer> claimedGoals = new java.util.HashSet<>();
+        /** Number of rewards already granted for each sorted playtime-goal index. */
+        final Map<Integer, Long> claimedGoalCounts = new HashMap<>();
     }
 
     private ModuleStorage storage;
@@ -106,8 +120,10 @@ public final class RewardsModule extends EssentialsModule implements Listener {
             openGuis.clear();
         });
         listen(this);
-        int refresh = Math.max(1, cfgInt("refresh-time", 1));
-        syncRepeat(refresh * 1200L, refresh * 1200L, this::tickPlaytime);
+        int refresh = playtimeRefreshMinutes;
+        if (refresh > 0) {
+            syncRepeat(refresh * 1200L, refresh * 1200L, this::tickPlaytime);
+        }
         int reminder = cfgInt("reminder-period", 1800);
         if (reminder > 0) {
             syncRepeat(reminder * 20L, reminder * 20L, this::sendReminder);
@@ -134,16 +150,23 @@ public final class RewardsModule extends EssentialsModule implements Listener {
                 if (key.equalsIgnoreCase("default")) {
                     copyInto(definition, defaultDaily);
                 } else {
-                    try {
-                        dailyRewards.put(Integer.parseInt(key), definition);
-                    } catch (NumberFormatException ignored) {
-                        // not a day key
+                    Integer day = dailyDay(dailySection, key);
+                    if (day == null || day <= 0) {
+                        plugin.getLogger().warning("Rewards: skipping daily reward '" + key
+                                + "' without a valid positive on-day-num");
+                        continue;
                     }
+                    dailyRewards.put(day, definition);
                 }
             }
         }
-        var playtimeFile = org.bukkit.configuration.file.YamlConfiguration
+        playtimeFile = org.bukkit.configuration.file.YamlConfiguration
                 .loadConfiguration(ensureDefaultFile("playtime-rewards.yml"));
+        // The original reads these settings from the module file. Keep the main-config
+        // values as fallbacks for configurations created by the first port.
+        playtimeRefreshMinutes = playtimeFile.getInt("refresh-time", cfgInt("refresh-time", 1));
+        playtimeResetDays = playtimeFile.getInt("reset-playtime-at", cfgInt("reset-playtime-at", 1));
+        playtimeNotifications = playtimeFile.getBoolean("enable-notifications", true);
         List<Map<?, ?>> goals = playtimeFile.getMapList("goals");
         for (int goalIndex = 0; goalIndex < goals.size(); goalIndex++) {
             Map<?, ?> raw = goals.get(goalIndex);
@@ -152,6 +175,14 @@ public final class RewardsModule extends EssentialsModule implements Listener {
             if (minutes == null) {
                 plugin.getLogger().warning("Rewards: skipping playtime goal " + (goalIndex + 1)
                         + " with invalid play-minutes '" + minutesRaw + "'");
+                continue;
+            }
+            Integer repeat = raw.containsKey("repeat") ? parsePlayMinutes(raw.get("repeat")) : 0;
+            Integer repeatsUntil = raw.containsKey("repeats-until")
+                    ? parsePlayMinutes(raw.get("repeats-until")) : null;
+            if (repeat == null || (raw.containsKey("repeats-until") && repeatsUntil == null)) {
+                plugin.getLogger().warning("Rewards: skipping playtime goal " + (goalIndex + 1)
+                        + " with invalid repeat/repeats-until");
                 continue;
             }
             try {
@@ -169,7 +200,7 @@ public final class RewardsModule extends EssentialsModule implements Listener {
                         }
                     }
                 }
-                playtimeGoals.add(new TimedGoal(minutes, definition));
+                playtimeGoals.add(new TimedGoal(minutes, repeat, repeatsUntil, definition));
             } catch (IllegalArgumentException e) {
                 // ItemStack rejects invalid amounts/materials. Only that expected
                 // configuration failure is skipped; programming errors stay visible.
@@ -207,8 +238,52 @@ public final class RewardsModule extends EssentialsModule implements Listener {
         }
     }
 
+    /**
+     * Number of rewards a goal has made available at {@code playtime}.
+     *
+     * <p>Without {@code repeat}, a goal is a one-shot reward. A positive repeat
+     * frequency grants once at the start and then at every frequency. As in the
+     * original collection, specifying only {@code repeats-until} implies a frequency
+     * of one. The calculation uses long arithmetic so a corrupted or very large
+     * playtime cannot wrap around and grant a negative number of rewards.
+     */
+    static long amountAvailableAt(long playtime, int startMinute, int repeat, Integer repeatsUntil) {
+        if (playtime < startMinute) {
+            return 0;
+        }
+        int frequency = repeat != 0 ? repeat : (repeatsUntil == null ? 0 : 1);
+        if (frequency <= 0) {
+            return 1;
+        }
+        long end = repeatsUntil == null ? playtime : Math.min(playtime, repeatsUntil.longValue());
+        if (end < startMinute) {
+            return 0;
+        }
+        long distance = end - startMinute;
+        if (distance < 0) { // subtraction overflow: the result is still saturated
+            return Long.MAX_VALUE;
+        }
+        long periods = distance / frequency;
+        return periods >= Long.MAX_VALUE ? Long.MAX_VALUE : periods + 1;
+    }
+
+    static Integer dailyDay(org.bukkit.configuration.ConfigurationSection root, String key) {
+        String day = root.getString(key + ".on-day-num");
+        if (day != null) {
+            return parsePlayMinutes(day);
+        }
+        // Numeric keys were accepted by the first port; keep them working while the
+        // original day-N/on-day-num format is preferred.
+        try {
+            return Integer.valueOf(key);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     private RewardDefinition readDefinition(org.bukkit.configuration.ConfigurationSection root, String key) {
         RewardDefinition definition = new RewardDefinition();
+        definition.priority = root.getInt(key + ".priority", key.equalsIgnoreCase("default") ? -1 : 0);
         var display = root.getConfigurationSection(key + ".display-item");
         if (display != null) {
             definition.material = material(display.getString("material", "chest"));
@@ -240,6 +315,8 @@ public final class RewardsModule extends EssentialsModule implements Listener {
     private void copyInto(RewardDefinition from, RewardDefinition to) {
         to.material = from.material;
         to.amount = from.amount;
+        to.priority = from.priority;
+        to.category = from.category;
         to.lore = from.lore;
         to.sound = from.sound;
         to.rewards.clear();
@@ -273,13 +350,39 @@ public final class RewardsModule extends EssentialsModule implements Listener {
                 playerData.playtimeMinutesToday = storage.yaml().getLong("users." + key + ".playtime-today", 0L);
                 playerData.playtimeTotalMinutes = storage.yaml().getLong("users." + key + ".playtime-total", 0L);
                 playerData.dayStart = storage.yaml().getLong("users." + key + ".day-start", 0L);
-                playerData.claimedGoals.addAll(storage.yaml().getIntegerList("users." + key + ".claimed-goals"));
+                loadClaimedGoalCounts(playerData, key);
                 data.put(id, playerData);
             } catch (RuntimeException e) {
                 // A bad user row must not prevent the other rows from loading, but
                 // corruption should not disappear without a diagnostic either.
                 plugin.getLogger().warning("Rewards: skipping corrupted user entry '" + key
                         + "': " + e.getMessage());
+            }
+        }
+    }
+
+    private void loadClaimedGoalCounts(PlayerData playerData, String key) {
+        String path = "users." + key;
+        var counts = storage.yaml().getConfigurationSection(path + ".claimed-goal-counts");
+        if (counts != null) {
+            for (String goalKey : counts.getKeys(false)) {
+                try {
+                    int goal = Integer.parseInt(goalKey);
+                    long count = counts.getLong(goalKey, 0L);
+                    if (goal >= 0 && count > 0) {
+                        playerData.claimedGoalCounts.put(goal, count);
+                    }
+                } catch (NumberFormatException e) {
+                    plugin.getLogger().warning("Rewards: ignoring invalid claimed-goal index '" + goalKey + "'");
+                }
+            }
+            return;
+        }
+        // The first port stored a set of goal indexes. Migrate that representation
+        // once; the new map also retains repeated grants.
+        for (int goal : storage.yaml().getIntegerList(path + ".claimed-goals")) {
+            if (goal >= 0) {
+                playerData.claimedGoalCounts.put(goal, 1L);
             }
         }
     }
@@ -293,7 +396,13 @@ public final class RewardsModule extends EssentialsModule implements Listener {
             storage.yaml().set(path + ".playtime-today", playerData.playtimeMinutesToday);
             storage.yaml().set(path + ".playtime-total", playerData.playtimeTotalMinutes);
             storage.yaml().set(path + ".day-start", playerData.dayStart);
-            storage.yaml().set(path + ".claimed-goals", new ArrayList<>(playerData.claimedGoals));
+            List<Integer> claimed = playerData.claimedGoalCounts.entrySet().stream()
+                    .filter(entry -> entry.getValue() > 0)
+                    .map(entry -> entry.getKey())
+                    .sorted()
+                    .toList();
+            storage.yaml().set(path + ".claimed-goals", claimed);
+            storage.yaml().set(path + ".claimed-goal-counts", new HashMap<>(playerData.claimedGoalCounts));
         });
         storage.save();
     }
@@ -341,7 +450,10 @@ public final class RewardsModule extends EssentialsModule implements Listener {
 
     private RewardDefinition definitionForDay(int day) {
         RewardDefinition definition = dailyRewards.get(day);
-        return definition == null ? defaultDaily : definition;
+        if (definition == null || defaultDaily.priority > definition.priority) {
+            return defaultDaily;
+        }
+        return definition;
     }
 
     private void claimDaily(Player player) {
@@ -422,9 +534,14 @@ public final class RewardsModule extends EssentialsModule implements Listener {
             playerData.playtimeTotalMinutes += minutes;
             for (int i = 0; i < playtimeGoals.size(); i++) {
                 TimedGoal goal = playtimeGoals.get(i);
-                if (playerData.playtimeMinutesToday >= goal.minutes() && !playerData.claimedGoals.contains(i)) {
-                    playerData.claimedGoals.add(i);
-                    give(player, goal.definition());
+                long available = goal.amountAvailableAt(playerData.playtimeMinutesToday);
+                long claimed = playerData.claimedGoalCounts.getOrDefault(i, 0L);
+                if (available > claimed) {
+                    long due = available - claimed;
+                    for (long n = 0; n < due; n++) {
+                        give(player, goal.definition());
+                    }
+                    playerData.claimedGoalCounts.put(i, available);
                     player.sendMessage(msgComponent("playtime-given", "minutes", String.valueOf(goal.minutes())));
                 }
             }
@@ -434,36 +551,43 @@ public final class RewardsModule extends EssentialsModule implements Listener {
     }
 
     private void resetPlaytimeIfNeeded(PlayerData playerData, long now) {
-        int resetDays = Math.max(1, cfgInt("reset-playtime-at", 1));
+        int resetDays = playtimeResetDays;
         if (playerData.dayStart == 0) {
             playerData.dayStart = now;
+            return;
+        }
+        // Zero (and negative values) mean lifetime tracking in the original module.
+        if (resetDays <= 0) {
             return;
         }
         long elapsedDays = (now - playerData.dayStart) / 86_400_000L;
         if (elapsedDays >= resetDays && !sameDay(playerData.dayStart, now)) {
             playerData.playtimeMinutesToday = 0;
-            playerData.claimedGoals.clear();
+            playerData.claimedGoalCounts.clear();
             playerData.dayStart = now;
         }
     }
 
-    private boolean hasClaimable(Player player) {
-        PlayerData playerData = data(player);
-        if (canClaimDaily(playerData)) {
-            return true;
-        }
+    private boolean hasClaimablePlaytime(PlayerData playerData) {
         for (int i = 0; i < playtimeGoals.size(); i++) {
-            if (playerData.playtimeMinutesToday >= playtimeGoals.get(i).minutes()
-                    && !playerData.claimedGoals.contains(i)) {
+            long available = playtimeGoals.get(i).amountAvailableAt(playerData.playtimeMinutesToday);
+            if (available > playerData.claimedGoalCounts.getOrDefault(i, 0L)) {
                 return true;
             }
         }
         return false;
     }
 
+    private boolean shouldRemind(Player player) {
+        PlayerData playerData = data(player);
+        boolean daily = dailyBool("enable-notifications", true) && canClaimDaily(playerData);
+        boolean playtime = playtimeNotifications && hasClaimablePlaytime(playerData);
+        return daily || playtime;
+    }
+
     private void sendReminder() {
         for (Player player : plugin.getServer().getOnlinePlayers()) {
-            if (hasClaimable(player)) {
+            if (shouldRemind(player)) {
                 player.sendMessage(msgComponent("reminder"));
                 playSound(player, cfgString("reminder-sound", "BLOCK_NOTE_BLOCK_PLING"));
             }
@@ -572,7 +696,7 @@ public final class RewardsModule extends EssentialsModule implements Listener {
         if (playerData.dayStart == 0) {
             playerData.dayStart = System.currentTimeMillis();
         }
-        if (hasClaimable(event.getPlayer())) {
+        if (shouldRemind(event.getPlayer())) {
             event.getPlayer().sendMessage(msgComponent("reminder"));
         }
     }

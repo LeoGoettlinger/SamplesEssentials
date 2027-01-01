@@ -12,7 +12,9 @@ reset-days-at: -1
 allow-reward-stacking: false
 upcoming-category: large
 default-redeem-sound: ENTITY_PLAYER_LEVELUP
+# Fallbacks for configs created by the first port; the module file values win.
 refresh-time: 1
+# 0 disables the periodic reset (lifetime tracking).
 reset-playtime-at: 1
 
 gui-title: "&8Daily Rewards"

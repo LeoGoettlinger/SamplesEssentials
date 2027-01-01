@@ -137,11 +137,10 @@ a GitHub release.
 Run the JUnit 5 suite locally with `./gradlew test`. CI runs `./gradlew build` on
 pushes and pull requests; on pushes it publishes `docs/build-log.txt` with the jar.
 
-The current suite has **143 test declarations in 11 classes** (a parameterized test
-counts as one declaration). It covers formula parsing and level-range validation,
-text and money parsing, job progress and requirements, legacy importer number
-conversions, inventory hand-off (including exact-position legacy drops), LevelTools
-and Rewards reward-number parsing, auction browse-page state, finite configuration
+The suite covers formula parsing and level-range validation, text and money parsing,
+job progress and requirements, legacy importer number conversions, inventory hand-off
+(including exact-position legacy drops), LevelTools and Rewards reward-number and
+range parsing, daily reward day keys, auction browse-page state, finite configuration
 fallbacks, and economy transaction guards.
 
 These are unit tests, not a Paper server integration test. They do not start a
@@ -237,7 +236,7 @@ missing keys fall back to English.
 | --- | --- | --- |
 | `inventorysave` | InventorySave-0.1.jar | Save and load player inventories by id |
 | `localinventory` | LocalInventory-1.0.jar | Save, clear and restore your inventory (/sli, /lli, /ali) |
-| `rewards` | LushRewards-3.3.2.jar | Daily streak rewards and playtime reward goals with GUI |
+| `rewards` | LushRewards-3.3.2.jar | Daily streak rewards and day-based playtime goals with GUI. **Partial port:** date-based daily collections, the separate global-playtime module and advanced GUI templates remain unported |
 | `selectors` | EssentialsXSelectors_v2.1.1.jar | Target selectors (@a, @p, @r, @s) for commands that only take player names |
 | `signitem` | RHSignItem-Paper-1.21_R9.jar | Signs, locks and renames items (lore signature with signer + date) |
 | `starterkit` | StarterKitV2.jar | First-join starter kit with /starterkit |
