@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       paper_e2e:
-        description: Also run the real Paper 26.2 console smoke test after the Gradle build
+        description: Also run the real Paper 26.2 console and player/inventory smoke tests after the Gradle build
         required: false
         default: false
         type: boolean
@@ -82,8 +82,8 @@ jobs:
           files: build/libs/SamplesEssentials-*.jar
 
   paper-e2e:
-    name: Paper 26.2 console smoke test
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.paper_e2e == true }}
+    name: Paper 26.2 player and console smoke test
+    if: ${{ github.event_name == 'push' }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -99,6 +99,16 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: scripts/package-lock.json
+
+      - name: Install player test dependencies
+        run: npm ci --prefix scripts --no-audit --no-fund
 
       - name: Download plugin jar from the build
         uses: actions/download-artifact@v4
@@ -116,9 +126,25 @@ jobs:
           curl -fsSL "$PAPER_URL" -o "$RUNNER_TEMP/paper/paper.jar"
           echo "$PAPER_SHA256  $RUNNER_TEMP/paper/paper.jar" | sha256sum -c -
 
-      - name: Run real Paper console smoke test
+      - name: Download and verify Via translation plugins
+        env:
+          VIA_VERSION_URL: https://github.com/ViaVersion/ViaVersion/releases/download/5.13.2/ViaVersion-5.13.2.jar
+          VIA_VERSION_SHA256: 89272f936bc2248a0329a35962f1d8ef56ce0fb4f1bab203ecb6145502f4dc00
+          VIA_BACKWARDS_URL: https://github.com/ViaVersion/ViaBackwards/releases/download/5.13.2/ViaBackwards-5.13.2.jar
+          VIA_BACKWARDS_SHA256: 5fa205c1fc9d2c87553bae9ef6f97a1519f4c17c71b5438ae58a46ac0e600dc0
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/via"
+          curl -fsSL "$VIA_VERSION_URL" -o "$RUNNER_TEMP/via/ViaVersion-5.13.2.jar"
+          echo "$VIA_VERSION_SHA256  $RUNNER_TEMP/via/ViaVersion-5.13.2.jar" | sha256sum -c -
+          curl -fsSL "$VIA_BACKWARDS_URL" -o "$RUNNER_TEMP/via/ViaBackwards-5.13.2.jar"
+          echo "$VIA_BACKWARDS_SHA256  $RUNNER_TEMP/via/ViaBackwards-5.13.2.jar" | sha256sum -c -
+
+      - name: Run real Paper console and player smoke test
         env:
           E2E_RESULTS_DIR: ${{ runner.temp }}/samplesessentials-e2e-results
+          E2E_EXTRA_PLUGINS: ${{ runner.temp }}/via
+          E2E_PLAYER_SCRIPT: ${{ github.workspace }}/scripts/paper-player-e2e.mjs
         run: |
           set -euo pipefail
           plugin_jar=$(find e2e-plugin -maxdepth 1 -name 'SamplesEssentials-*.jar' -print -quit)

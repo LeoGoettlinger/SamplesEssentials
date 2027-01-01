@@ -147,14 +147,17 @@ fallbacks, and economy transaction guards.
 These are unit tests, not a Paper server integration test. They do not start a
 server or load a real server configuration.
 
-### Paper console smoke test
+### Paper console and player smoke test
 
 The optional **paper_e2e** input on **Build SamplesEssentials** starts a
 disposable real Paper 26.2 build 135 server with Java 25, installs the freshly
 built plugin and runs `samplese version` and `samplese status` through the server
-console. The Paper jar is SHA-256 checked, and the server log is uploaded as an
-artifact. It uses `online-mode=false` and does not join a player or test inventory
-behaviour yet.
+console. A Mineflayer 26.1 client then joins through the SHA-256-checked
+ViaVersion/ViaBackwards 5.13.2 translation plugins, verifies the first-join
+starter-kit inventory and runs `/samplese version` as a player. Paper, Via and
+Node dependencies are pinned; `paper.log` and `player.log` are uploaded as
+artifacts. The test server uses `online-mode=false`; it is not a full gameplay or
+multi-player test.
 
 Run it from **Actions → Build SamplesEssentials → Run workflow**, select the branch
 and enable **Paper E2E**. The normal Gradle build runs first; pushes do not start a
