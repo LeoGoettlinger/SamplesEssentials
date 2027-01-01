@@ -5,6 +5,12 @@ on:
     branches: ["**"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      paper_e2e:
+        description: Also run the real Paper 26.2 console smoke test after the Gradle build
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: build-${{ github.ref }}
@@ -74,3 +80,55 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: build/libs/SamplesEssentials-*.jar
+
+  paper-e2e:
+    name: Paper 26.2 console smoke test
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.paper_e2e == true }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Download plugin jar from the build
+        uses: actions/download-artifact@v4
+        with:
+          name: SamplesEssentials-jar
+          path: e2e-plugin
+
+      - name: Download and verify Paper 26.2 build 135
+        env:
+          PAPER_URL: https://fill-data.papermc.io/v1/objects/ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1/paper-26.2-135.jar
+          PAPER_SHA256: ef3dbc68b013deafdbbee3bebf1ba351671ebcda94a8f136809b7532d5ba2fe1
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/paper"
+          curl -fsSL "$PAPER_URL" -o "$RUNNER_TEMP/paper/paper.jar"
+          echo "$PAPER_SHA256  $RUNNER_TEMP/paper/paper.jar" | sha256sum -c -
+
+      - name: Run real Paper console smoke test
+        env:
+          E2E_RESULTS_DIR: ${{ runner.temp }}/samplesessentials-e2e-results
+        run: |
+          set -euo pipefail
+          plugin_jar=$(find e2e-plugin -maxdepth 1 -name 'SamplesEssentials-*.jar' -print -quit)
+          test -n "$plugin_jar"
+          bash scripts/paper-e2e.sh "$plugin_jar" "$RUNNER_TEMP/paper/paper.jar"
+
+      - name: Upload Paper log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: paper-e2e-log
+          path: ${{ runner.temp }}/samplesessentials-e2e-results/
+          if-no-files-found: warn

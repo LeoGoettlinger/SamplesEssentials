@@ -149,14 +149,16 @@ server or load a real server configuration.
 
 ### Paper console smoke test
 
-The manual **Paper E2E** GitHub Actions workflow starts a disposable real Paper
-26.2 build 135 server with Java 25, installs the freshly built plugin and runs
-`samplese version` and `samplese status` through the server console. The Paper
-jar is SHA-256 checked, and the server log is uploaded as an artifact. It uses
-`online-mode=false` and does not join a player or test inventory behaviour yet.
+The optional **paper_e2e** input on **Build SamplesEssentials** starts a
+disposable real Paper 26.2 build 135 server with Java 25, installs the freshly
+built plugin and runs `samplese version` and `samplese status` through the server
+console. The Paper jar is SHA-256 checked, and the server log is uploaded as an
+artifact. It uses `online-mode=false` and does not join a player or test inventory
+behaviour yet.
 
-Run it from **Actions → Paper E2E → Run workflow**. It is intentionally separate
-from the normal build so a server start is not required for every push.
+Run it from **Actions → Build SamplesEssentials → Run workflow**, select the branch
+and enable **Paper E2E**. The normal Gradle build runs first; pushes do not start a
+server.
 
 ## Folder layout on the server
 
