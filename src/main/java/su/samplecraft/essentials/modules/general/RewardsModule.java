@@ -145,11 +145,16 @@ public final class RewardsModule extends EssentialsModule implements Listener {
         var playtimeFile = org.bukkit.configuration.file.YamlConfiguration
                 .loadConfiguration(ensureDefaultFile("playtime-rewards.yml"));
         List<Map<?, ?>> goals = playtimeFile.getMapList("goals");
-        for (Map<?, ?> raw : goals) {
+        for (int goalIndex = 0; goalIndex < goals.size(); goalIndex++) {
+            Map<?, ?> raw = goals.get(goalIndex);
+            Object minutesRaw = raw == null ? null : raw.get("play-minutes");
+            Integer minutes = parsePlayMinutes(minutesRaw);
+            if (minutes == null) {
+                plugin.getLogger().warning("Rewards: skipping playtime goal " + (goalIndex + 1)
+                        + " with invalid play-minutes '" + minutesRaw + "'");
+                continue;
+            }
             try {
-                Object minutesRaw = raw.get("play-minutes");
-                int minutes = minutesRaw instanceof Number number ? number.intValue()
-                        : Integer.parseInt(String.valueOf(minutesRaw));
                 RewardDefinition definition = new RewardDefinition();
                 Map<?, ?> display = raw.get("display-item") instanceof Map<?, ?> map ? map : Map.of();
                 String displayMaterial = display.get("material") == null ? "clock" : String.valueOf(display.get("material"));
@@ -165,11 +170,41 @@ public final class RewardsModule extends EssentialsModule implements Listener {
                     }
                 }
                 playtimeGoals.add(new TimedGoal(minutes, definition));
-            } catch (Exception ignored) {
-                // broken goal
+            } catch (IllegalArgumentException e) {
+                // ItemStack rejects invalid amounts/materials. Only that expected
+                // configuration failure is skipped; programming errors stay visible.
+                plugin.getLogger().warning("Rewards: skipping broken playtime goal " + (goalIndex + 1)
+                        + ": " + e.getMessage());
             }
         }
         playtimeGoals.sort(java.util.Comparator.comparingInt(TimedGoal::minutes));
+    }
+
+    /**
+     * Reads a playtime goal without silently truncating or overflowing it.
+     *
+     * <p>SnakeYAML may produce an Integer, Long, Double or a String depending on the
+     * file. Numeric values must be finite, integral and inside the int range; strings
+     * use the same integer syntax as the other reward commands. Zero and negative
+     * finite values are retained for compatibility with existing configurations.
+     */
+    static Integer parsePlayMinutes(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof Number number) {
+            double value = number.doubleValue();
+            if (!Double.isFinite(value) || value != Math.rint(value)
+                    || value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
+                return null;
+            }
+            return number.intValue();
+        }
+        try {
+            return Integer.valueOf(String.valueOf(raw).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private RewardDefinition readDefinition(org.bukkit.configuration.ConfigurationSection root, String key) {
@@ -240,8 +275,11 @@ public final class RewardsModule extends EssentialsModule implements Listener {
                 playerData.dayStart = storage.yaml().getLong("users." + key + ".day-start", 0L);
                 playerData.claimedGoals.addAll(storage.yaml().getIntegerList("users." + key + ".claimed-goals"));
                 data.put(id, playerData);
-            } catch (Exception ignored) {
-                // corrupted entry
+            } catch (RuntimeException e) {
+                // A bad user row must not prevent the other rows from loading, but
+                // corruption should not disappear without a diagnostic either.
+                plugin.getLogger().warning("Rewards: skipping corrupted user entry '" + key
+                        + "': " + e.getMessage());
             }
         }
     }
