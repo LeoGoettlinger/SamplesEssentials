@@ -439,6 +439,13 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
                 continue;
             }
             String handler = parts[0].toLowerCase(Locale.ROOT);
+            boolean numericHandler = handler.equals("enchant") || handler.equals("enchant2")
+                    || handler.equals("enchant3") || handler.equals("attribute");
+            if (numericHandler && parts.length < 3) {
+                plugin.getLogger().warning("Level tools: reward for level " + level
+                        + " is missing a numeric argument: '" + action + "', skipping that line");
+                continue;
+            }
             try {
                 switch (handler) {
                     case "command" -> plugin.getServer().dispatchCommand(
@@ -446,7 +453,16 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
                             action.substring(parts[0].length()).trim()
                                     .replace("%player%", player.getName()));
                     case "player-command" -> player.performCommand(action.substring(parts[0].length()).trim());
-                    case "enchant", "enchant2", "enchant3" -> applyEnchant(item, parts[1], Integer.parseInt(parts[2]), handler);
+                    case "enchant", "enchant2", "enchant3" -> {
+                        Integer enchantLevel = parseRewardInt(parts[2]);
+                        if (enchantLevel == null) {
+                            plugin.getLogger().warning("Level tools: reward for level " + level
+                                    + " has an invalid enchant level '" + parts[2]
+                                    + "', skipping that line");
+                            continue;
+                        }
+                        applyEnchant(item, parts[1], enchantLevel, handler);
+                    }
                     case "attribute" -> {
                         if (item.getItemMeta() != null) {
                             org.bukkit.attribute.Attribute attribute = null;
@@ -461,16 +477,17 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
                             if (attribute != null) {
                                 // "NaN" parses without an exception and would become the item's
                                 // attribute value - a weapon that deals NaN damage, silently.
-                                double amount = Double.parseDouble(parts[2]);
-                                if (!Double.isFinite(amount)) {
+                                Double parsedAmount = parseRewardDouble(parts[2]);
+                                if (parsedAmount == null) {
                                     // Logged, not thrown: the catch around the whole switch
                                     // deliberately ignores broken reward lines, so a throw would
                                     // vanish without a trace.
                                     plugin.getLogger().warning("Level tools: reward for level " + level
-                                            + " has a non-finite attribute amount '" + parts[2]
+                                            + " has an invalid attribute amount '" + parts[2]
                                             + "', skipping that line");
                                     continue;
                                 }
+                                double amount = parsedAmount;
                                 ItemMeta meta = item.getItemMeta();
                                 meta.addAttributeModifier(attribute, new org.bukkit.attribute.AttributeModifier(
                                         new NamespacedKey(plugin, "leveltools_" + level),
@@ -488,6 +505,31 @@ public final class LevelToolsModule extends EssentialsModule implements Listener
             } catch (Exception ignored) {
                 // broken reward line
             }
+        }
+    }
+
+    /** Parses an enchant level without letting a malformed reward line escape as an exception. */
+    static Integer parseRewardInt(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(raw.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** Parses a finite attribute amount; NaN and infinities are not usable item values. */
+    static Double parseRewardDouble(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            double value = Double.parseDouble(raw.trim());
+            return Double.isFinite(value) ? value : null;
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 
