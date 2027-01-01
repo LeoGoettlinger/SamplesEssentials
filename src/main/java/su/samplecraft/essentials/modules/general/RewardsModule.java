@@ -17,6 +17,7 @@ import su.samplecraft.essentials.SamplesEssentials;
 import su.samplecraft.essentials.config.ModuleStorage;
 import su.samplecraft.essentials.module.EssentialsModule;
 import su.samplecraft.essentials.util.Text;
+import su.samplecraft.essentials.util.Items;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -350,10 +351,7 @@ public final class RewardsModule extends EssentialsModule implements Listener {
 
     private void give(Player player, RewardDefinition definition) {
         for (ItemStack item : definition.rewards) {
-            Map<Integer, ItemStack> leftover = player.getInventory().addItem(item.clone());
-            for (ItemStack rest : leftover.values()) {
-                player.getWorld().dropItemNaturally(player.getLocation(), rest);
-            }
+            Items.giveOrDrop(player, item.clone());
         }
     }
 

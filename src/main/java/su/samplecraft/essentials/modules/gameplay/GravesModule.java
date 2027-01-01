@@ -29,6 +29,7 @@ import su.samplecraft.essentials.SamplesEssentials;
 import su.samplecraft.essentials.config.ModuleStorage;
 import su.samplecraft.essentials.module.EssentialsModule;
 import su.samplecraft.essentials.util.Text;
+import su.samplecraft.essentials.util.Items;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -605,10 +606,7 @@ public final class GravesModule extends EssentialsModule implements Listener {
             }
             rest.add(item);
         }
-        Map<Integer, ItemStack> leftover = player.getInventory().addItem(rest.toArray(new ItemStack[0]));
-        for (ItemStack item : leftover.values()) {
-            player.getWorld().dropItemNaturally(player.getLocation(), item);
-        }
+        Items.giveOrDrop(player, rest.toArray(new ItemStack[0]));
     }
 
     /** Total XP required to reach {@code level} from zero, vanilla formula. */
