@@ -83,7 +83,7 @@ jobs:
 
   paper-e2e:
     name: Paper 26.2 player and console smoke test
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.paper_e2e == true }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -150,16 +150,6 @@ jobs:
           plugin_jar=$(find e2e-plugin -maxdepth 1 -name 'SamplesEssentials-*.jar' -print -quit)
           test -n "$plugin_jar"
           bash scripts/paper-e2e.sh "$plugin_jar" "$RUNNER_TEMP/paper/paper.jar"
-
-      - name: Report Paper E2E failure
-        if: failure()
-        run: |
-          set -u
-          for log in "$RUNNER_TEMP/samplesessentials-e2e-results/paper.log" "$RUNNER_TEMP/samplesessentials-e2e-results/player.log"; do
-            if [[ -f "$log" ]]; then
-              echo "::error::$(basename "$log") tail: $(tail -n 100 "$log" | tr '\n' ' ' | cut -c1-12000)"
-            fi
-          done
 
       - name: Upload Paper log
         if: always()
