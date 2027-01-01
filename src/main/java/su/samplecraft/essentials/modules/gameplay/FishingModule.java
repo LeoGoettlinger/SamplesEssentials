@@ -22,6 +22,7 @@ import org.jetbrains.annotations.NotNull;
 import su.samplecraft.essentials.SamplesEssentials;
 import su.samplecraft.essentials.module.EssentialsModule;
 import su.samplecraft.essentials.util.Text;
+import su.samplecraft.essentials.util.Items;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -362,9 +363,7 @@ public final class FishingModule extends EssentialsModule implements Listener {
                 Material material = Material.matchMaterial(parts[0].trim());
                 int amount = parts.length > 1 ? safeInt(parts[1], 1) : 1;
                 if (material != null) {
-                    player.getInventory().addItem(new ItemStack(material, Math.max(1, amount)))
-                            .values().forEach(rest ->
-                                    player.getWorld().dropItemNaturally(player.getLocation(), rest));
+                    Items.giveOrDrop(player, new ItemStack(material, Math.max(1, amount)));
                 }
             } else if (reward.regionMatches(true, 0, "MONEY:", 0, 6)) {
                 double amount = safeDouble(reward.substring(6), 0);
@@ -641,8 +640,7 @@ public final class FishingModule extends EssentialsModule implements Listener {
                             .replace("{name}", template == null ? rarity.displayName() : template.id())
                             + " <gray>(" + String.format(Locale.ROOT, "%.1f", length) + " cm)"));
             item.setItemMeta(meta);
-            target.getInventory().addItem(item).values().forEach(rest ->
-                    target.getWorld().dropItemNaturally(target.getLocation(), rest));
+            Items.giveOrDrop(target, item);
             reply(sender, "fish-given", "fish", template == null ? rarity.displayName() : template.id(),
                     "player", target.getName());
         }

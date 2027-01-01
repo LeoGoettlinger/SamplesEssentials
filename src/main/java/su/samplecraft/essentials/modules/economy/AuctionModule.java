@@ -6,6 +6,7 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import su.samplecraft.essentials.util.Money;
+import su.samplecraft.essentials.util.Items;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
@@ -430,10 +431,7 @@ public final class AuctionModule extends EssentialsModule implements Listener {
     }
 
     private void giveItem(Player player, ItemStack item) {
-        Map<Integer, ItemStack> leftover = player.getInventory().addItem(item.clone());
-        for (ItemStack rest : leftover.values()) {
-            player.getWorld().dropItemNaturally(player.getLocation(), rest);
-        }
+        Items.giveOrDrop(player, item.clone());
     }
 
     private void playSound(Player player, String raw) {
