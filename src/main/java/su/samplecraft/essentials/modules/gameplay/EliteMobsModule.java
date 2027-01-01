@@ -163,8 +163,14 @@ public final class EliteMobsModule extends EssentialsModule implements Listener 
                 continue;
             }
             boss.level = yaml.getString("level", "1");
-            boss.healthMultiplier = yaml.getDouble("healthMultiplier", 1);
-            boss.damageMultiplier = yaml.getDouble("damageMultiplier", 1);
+            double healthMultiplier = yaml.getDouble("healthMultiplier", 1);
+            double damageMultiplier = yaml.getDouble("damageMultiplier", 1);
+            if (!Double.isFinite(healthMultiplier) || !Double.isFinite(damageMultiplier)) {
+                plugin.getLogger().warning("Boss '" + boss.id
+                        + "': non-finite health/damage multiplier, using 1");
+            }
+            boss.healthMultiplier = finiteOrDefault(healthMultiplier, 1);
+            boss.damageMultiplier = finiteOrDefault(damageMultiplier, 1);
             boss.silent = yaml.getBoolean("silent", false);
             boss.ai = yaml.getBoolean("ai", true);
             boss.bossType = yaml.getString("bossType", "NORMAL");

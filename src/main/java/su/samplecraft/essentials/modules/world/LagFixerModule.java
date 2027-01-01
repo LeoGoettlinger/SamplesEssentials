@@ -70,6 +70,7 @@ public final class LagFixerModule extends EssentialsModule implements Listener {
     private final Map<String, long[]> redstoneCounts = new HashMap<>();
     private long redstoneWindow = System.currentTimeMillis();
     private long lastPurge = System.currentTimeMillis();
+    private boolean overflowMultiplierWarning;
     private final Map<UUID, Inventory> trashInventories = new HashMap<>();
     private final Map<UUID, Long> elytraCooldown = new HashMap<>();
     private final Map<UUID, Long> riptideCooldown = new HashMap<>();
@@ -249,7 +250,17 @@ public final class LagFixerModule extends EssentialsModule implements Listener {
             return;
         }
         lastPurge = System.currentTimeMillis();
-        double multiplier = Math.max(1.0, config.getDouble("EntityLimiter.values.overflow_purge.limit_multiplier", 1.5));
+        double configuredMultiplier = config.getDouble(
+                "EntityLimiter.values.overflow_purge.limit_multiplier", 1.5);
+        if (!Double.isFinite(configuredMultiplier)) {
+            if (!overflowMultiplierWarning) {
+                plugin.getLogger().warning("LagFixer: non-finite overflow purge multiplier, using 1.5");
+                overflowMultiplierWarning = true;
+            }
+        } else {
+            overflowMultiplierWarning = false;
+        }
+        double multiplier = Math.max(1.0, finiteOrDefault(configuredMultiplier, 1.5));
         boolean named = config.getBoolean("EntityLimiter.values.overflow_purge.named", false);
         for (String type : List.of("creatures", "items", "vehicles", "projectiles")) {
             if (!config.getBoolean("EntityLimiter.values.overflow_purge.types." + type, false)) {

@@ -118,6 +118,16 @@ public final class FishingModule extends EssentialsModule implements Listener {
     /* config loaders                                                     */
     /* ------------------------------------------------------------------ */
 
+    private double finiteConfig(ConfigurationSection section, String path, double def, String id) {
+        double value = section.getDouble(path, def);
+        if (!Double.isFinite(value)) {
+            plugin.getLogger().warning("Fishing: '" + id + "." + path
+                    + "' is not finite, using " + def);
+            return def;
+        }
+        return value;
+    }
+
     private void loadRarities() {
         rarities.clear();
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(
@@ -132,9 +142,9 @@ public final class FishingModule extends EssentialsModule implements Listener {
                     section.getString("item.material", "COD"));
             Rarity rarity = new Rarity(id, section.getString("displayname", id),
                     section.getString("format", "<white>{name}"),
-                    section.getDouble("weight", 10),
+                    finiteConfig(section, "weight", 10, id),
                     material == null ? Material.COD : material,
-                    section.getDouble("worth-multiplier", 1),
+                    finiteConfig(section, "worth-multiplier", 1, id),
                     section.getBoolean("disabled", false));
             rarities.put(id.toLowerCase(Locale.ROOT), rarity);
         }
@@ -153,9 +163,9 @@ public final class FishingModule extends EssentialsModule implements Listener {
             Material material = Material.matchMaterial(section.getString("material", "COD"));
             fish.put(key.toLowerCase(Locale.ROOT), new Fish(key, rarity,
                     material == null ? Material.COD : material,
-                    section.getDouble("min-length", 5),
-                    section.getDouble("max-length", 60),
-                    section.getDouble("base-worth", 10)));
+                    finiteConfig(section, "min-length", 5, key),
+                    finiteConfig(section, "max-length", 60, key),
+                    finiteConfig(section, "base-worth", 10, key)));
         }
     }
 

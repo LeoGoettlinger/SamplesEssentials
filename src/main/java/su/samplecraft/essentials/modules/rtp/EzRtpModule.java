@@ -175,7 +175,16 @@ public final class EzRtpModule extends EssentialsModule implements Listener {
         int cooldown = section.getInt("cooldown-seconds", def.cooldownSeconds());
         int dailyLimit = section.getInt("daily-limit", def.dailyLimit());
         int weeklyLimit = section.getInt("weekly-limit", def.weeklyLimit());
-        Double cost = section.contains("cost") ? section.getDouble("cost") : null;
+        Double cost = null;
+        if (section.contains("cost")) {
+            double configuredCost = section.getDouble("cost");
+            if (Double.isFinite(configuredCost)) {
+                cost = configuredCost;
+            } else {
+                plugin.getLogger().warning("EzRTP: non-finite cost, using fallback limit settings");
+                cost = def.cost();
+            }
+        }
         return new LimitSettings(cooldown, dailyLimit, weeklyLimit, cost);
     }
 
