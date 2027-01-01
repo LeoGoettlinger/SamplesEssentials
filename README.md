@@ -132,6 +132,20 @@ Locally: `./gradlew build` -> `build/libs/SamplesEssentials-1.0.0.jar`.
 Tagging a commit (`git tag v1.0.0 && git push --tags`) also attaches the jar to
 a GitHub release.
 
+## Tests
+
+Run the JUnit 5 suite locally with `./gradlew test`. CI runs `./gradlew build` on
+pushes and pull requests; on pushes it publishes `docs/build-log.txt` with the jar.
+
+The current suite has **131 test declarations in 8 classes** (a parameterized test
+counts as one declaration). It covers formula parsing and level-range validation,
+text and money parsing, job progress and requirements, legacy importer number
+conversions, inventory hand-off, and LevelTools reward-number parsing.
+
+These are unit tests, not a Paper server integration test. They do not start a
+server or load a real server configuration; that still needs a JDK 25/Paper
+environment.
+
 ## Folder layout on the server
 
 ```
