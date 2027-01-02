@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -44,10 +45,11 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>expired / cancelled listings ({@code /ca expired|collect}), the original
  *       {@code force_end_all} admin command, minimum/maximum prices and the
  *       damaged-item rule,</li>
- *   <li>listing lifetime {@code Full-Expire-Time} (10d) and per-player permission
- *       {@code samplese.auction.sell/<n>} used by the original Permissions enum,</li>
  *   <li>GUI lore templates from the original {@code GUISettings}.</li>
  * </ul>
+ * <p>The original category GUI, item blacklist, macro-dupe patch, per-listing
+ * permission limits and absolute {@code Full-Expire-Time} lifecycle remain unported.
+ * Legacy {@code Items}/{@code OutOfTime/Cancelled} data import is a separate step.</p>
  * Data lives in {@code economy/auction/data/auctions.yml} (Base64 item stacks, like
  * the original data.yml {@code Items.<id>.Item} layout).
  */
@@ -93,6 +95,9 @@ public final class AuctionModule extends EssentialsModule implements Listener {
     /** players with an open auction inventory -> listing ids in slot order */
     private final Map<UUID, List<UUID>> openMenus = new ConcurrentHashMap<>();
     private final Map<UUID, String> openModes = new ConcurrentHashMap<>();
+    /** Raw YAML keys which could not be decoded; save() must leave them untouched. */
+    private final Set<String> unreadableListings = ConcurrentHashMap.newKeySet();
+    private final Set<String> unreadableExpiredOwners = ConcurrentHashMap.newKeySet();
 
     private ModuleStorage storage;
 
@@ -130,64 +135,100 @@ public final class AuctionModule extends EssentialsModule implements Listener {
 
     private void load() {
         var section = storage.yaml().getConfigurationSection("items");
-        if (section == null) {
-            return;
-        }
-        for (String key : section.getKeys(false)) {
-            try {
-                Listing listing = new Listing();
-                listing.id = UUID.fromString(key);
-                String path = "items." + key;
-                listing.type = Type.valueOf(storage.yaml().getString(path + ".type", "SELL"));
-                listing.seller = UUID.fromString(storage.yaml().getString(path + ".seller", key));
-                listing.sellerName = storage.yaml().getString(path + ".seller-name", "?");
-                String encoded = storage.yaml().getString(path + ".item");
-                if (encoded == null) {
-                    continue;
+        if (section != null) {
+            for (String key : section.getKeys(false)) {
+                try {
+                    Listing listing = new Listing();
+                    listing.id = UUID.fromString(key);
+                    String path = "items." + key;
+                    listing.type = Type.valueOf(storage.yaml().getString(path + ".type", "SELL"));
+                    listing.seller = UUID.fromString(storage.yaml().getString(path + ".seller", key));
+                    listing.sellerName = storage.yaml().getString(path + ".seller-name", "?");
+                    Object encoded = storage.yaml().get(path + ".item");
+                    if (!(encoded instanceof String base64)) {
+                        throw new IllegalArgumentException("missing or non-string item data");
+                    }
+                    listing.item = ItemStack.deserializeBytes(Base64.getDecoder().decode(base64));
+                    if (listing.item == null) {
+                        throw new IllegalArgumentException("item data did not decode to an item");
+                    }
+                    Double price = storedAmount(storage.yaml().get(path + ".price"), false);
+                    if (price == null) {
+                        throw new IllegalArgumentException("invalid price");
+                    }
+                    listing.price = price;
+                    String bidder = storage.yaml().getString(path + ".highest-bidder");
+                    listing.highestBidder = bidder == null ? null : UUID.fromString(bidder);
+                    listing.highestBidderName = storage.yaml().getString(path + ".highest-bidder-name");
+                    Object highestBid = storage.yaml().get(path + ".highest-bid");
+                    Double bid = highestBid == null ? 0.0 : storedAmount(highestBid, true);
+                    if (bid == null) {
+                        throw new IllegalArgumentException("invalid highest bid");
+                    }
+                    listing.highestBid = bid;
+                    Long listed = storedTimestamp(storage.yaml().get(path + ".listed"));
+                    Long expires = storedTimestamp(storage.yaml().get(path + ".expires"));
+                    if (listed == null || expires == null) {
+                        throw new IllegalArgumentException("invalid listing timestamps");
+                    }
+                    listing.listed = listed;
+                    listing.expires = expires;
+                    Object claimDeadline = storage.yaml().get(path + ".claim-deadline");
+                    Long deadline = claimDeadline == null ? 0L : storedTimestamp(claimDeadline);
+                    if (deadline == null) {
+                        throw new IllegalArgumentException("invalid claim deadline");
+                    }
+                    listing.claimDeadline = deadline;
+                    listings.put(listing.id, listing);
+                } catch (Exception e) {
+                    // A later save rebuilds these sections. Keep the raw entry so a
+                    // corrupt item cannot silently become a deleted item.
+                    unreadableListings.add(key);
+                    plugin.getLogger().warning("Auction: preserving unreadable listing '" + key + "': " + e);
                 }
-                listing.item = ItemStack.deserializeBytes(Base64.getDecoder().decode(encoded));
-                listing.price = storage.yaml().getDouble(path + ".price");
-                String bidder = storage.yaml().getString(path + ".highest-bidder");
-                listing.highestBidder = bidder == null ? null : UUID.fromString(bidder);
-                listing.highestBidderName = storage.yaml().getString(path + ".highest-bidder-name");
-                listing.highestBid = storage.yaml().getDouble(path + ".highest-bid");
-                if (!Double.isFinite(listing.price) || !Double.isFinite(listing.highestBid)) {
-                    plugin.getLogger().warning("Auction: skipping listing " + key
-                            + " with a non-finite price or bid");
-                    continue;
-                }
-                listing.listed = storage.yaml().getLong(path + ".listed");
-                listing.expires = storage.yaml().getLong(path + ".expires");
-                listing.claimDeadline = storage.yaml().getLong(path + ".claim-deadline");
-                listings.put(listing.id, listing);
-            } catch (Exception ignored) {
-                // corrupted entry
             }
         }
+        // This must not depend on items existing: expired items are stored separately.
         var expiredSection = storage.yaml().getConfigurationSection("expired");
         if (expiredSection != null) {
             for (String ownerKey : expiredSection.getKeys(false)) {
                 try {
                     UUID owner = UUID.fromString(ownerKey);
+                    Object raw = storage.yaml().get("expired." + ownerKey);
+                    if (!(raw instanceof List<?> values)) {
+                        throw new IllegalArgumentException("expired entries are not a list");
+                    }
                     List<Listing> list = new ArrayList<>();
-                    for (String encoded : storage.yaml().getStringList("expired." + ownerKey)) {
+                    for (Object value : values) {
+                        if (!(value instanceof String encoded)) {
+                            throw new IllegalArgumentException("non-string expired item data");
+                        }
                         Listing listing = new Listing();
                         listing.id = UUID.randomUUID();
                         listing.seller = owner;
                         listing.item = ItemStack.deserializeBytes(Base64.getDecoder().decode(encoded));
+                        if (listing.item == null) {
+                            throw new IllegalArgumentException("expired item data did not decode");
+                        }
                         listing.type = Type.SELL;
                         list.add(listing);
                     }
                     expired.put(owner, list);
-                } catch (Exception ignored) {
-                    // corrupted entry
+                } catch (Exception e) {
+                    // Keep the whole owner list rather than dropping valid-looking
+                    // siblings when one item in that list is corrupt.
+                    unreadableExpiredOwners.add(ownerKey);
+                    plugin.getLogger().warning("Auction: preserving unreadable expired entries for '"
+                            + ownerKey + "': " + e);
                 }
             }
         }
     }
 
     private void save() {
-        storage.yaml().set("items", null);
+        // Remove only entries which were loaded (and may now have changed or been
+        // deleted). Unreadable raw entries stay in place for manual recovery.
+        removeReplacedEntries(storage.yaml(), "items", unreadableListings);
         listings.forEach((id, listing) -> {
             String path = "items." + id;
             storage.yaml().set(path + ".type", listing.type.name());
@@ -202,7 +243,7 @@ public final class AuctionModule extends EssentialsModule implements Listener {
             storage.yaml().set(path + ".expires", listing.expires);
             storage.yaml().set(path + ".claim-deadline", listing.claimDeadline);
         });
-        storage.yaml().set("expired", null);
+        removeReplacedEntries(storage.yaml(), "expired", unreadableExpiredOwners);
         expired.forEach((owner, list) -> {
             List<String> encoded = new ArrayList<>();
             for (Listing listing : list) {
@@ -213,28 +254,108 @@ public final class AuctionModule extends EssentialsModule implements Listener {
         storage.save();
     }
 
+    /**
+     * Removes entries which save() is about to rewrite, while retaining raw entries
+     * which the loader could not understand. The keys are direct children of root.
+     */
+    static void removeReplacedEntries(org.bukkit.configuration.file.YamlConfiguration yaml,
+                                      String root, Set<String> preservedKeys) {
+        var section = yaml.getConfigurationSection(root);
+        if (section == null) {
+            return;
+        }
+        for (String key : new ArrayList<>(section.getKeys(false))) {
+            if (!preservedKeys.contains(key)) {
+                yaml.set(root + "." + key, null);
+            }
+        }
+    }
+
     /* ------------------------------------------------------------------ */
     /* help                                                               */
     /* ------------------------------------------------------------------ */
 
-    private long duration(String raw, long fallback) {
+    /**
+     * Parses the duration syntax used by the merged configuration. Unlike the
+     * original plugin's Calendar-based helper, this returns a duration, not an
+     * absolute timestamp. Malformed input and arithmetic overflow use the fallback
+     * instead of throwing or producing a negative expiry.
+     */
+    static long duration(String raw, long fallback) {
         if (raw == null || raw.isBlank()) {
             return fallback;
         }
         long total = 0;
+        int end = 0;
         java.util.regex.Matcher matcher = java.util.regex.Pattern
                 .compile("(\\d+)\\s*([dhms])", java.util.regex.Pattern.CASE_INSENSITIVE)
-                .matcher(raw.replace(" ", ""));
+                .matcher(raw);
         while (matcher.find()) {
-            long value = Long.parseLong(matcher.group(1));
-            total += switch (matcher.group(2).toLowerCase(Locale.ROOT)) {
-                case "d" -> value * 86_400_000L;
-                case "h" -> value * 3_600_000L;
-                case "m" -> value * 60_000L;
-                default -> value * 1000L;
-            };
+            // Do not silently ignore garbage between otherwise valid parts.
+            if (!raw.substring(end, matcher.start()).isBlank()) {
+                return fallback;
+            }
+            try {
+                long value = Long.parseLong(matcher.group(1));
+                long unit = switch (matcher.group(2).toLowerCase(Locale.ROOT)) {
+                    case "d" -> 86_400_000L;
+                    case "h" -> 3_600_000L;
+                    case "m" -> 60_000L;
+                    default -> 1000L;
+                };
+                total = Math.addExact(total, Math.multiplyExact(value, unit));
+            } catch (ArithmeticException | NumberFormatException e) {
+                return fallback;
+            }
+            end = matcher.end();
         }
-        return total <= 0 ? fallback : total;
+        if (end == 0 || !raw.substring(end).isBlank() || total <= 0) {
+            return fallback;
+        }
+        return total;
+    }
+
+    /** Adds a duration without wrapping a deadline into the past. */
+    static long deadline(long now, long duration, long fallback) {
+        try {
+            return Math.addExact(now, duration);
+        } catch (ArithmeticException overflow) {
+            try {
+                return Math.addExact(now, fallback);
+            } catch (ArithmeticException fallbackOverflow) {
+                return Long.MAX_VALUE;
+            }
+        }
+    }
+
+    /** A finite, non-negative stored amount; zero is allowed only for an absent bid. */
+    static Double storedAmount(Object value, boolean allowZero) {
+        if (!(value instanceof Number number)) {
+            return null;
+        }
+        double amount = number.doubleValue();
+        if (!Double.isFinite(amount) || amount < 0 || (!allowZero && amount == 0)) {
+            return null;
+        }
+        return amount == 0 ? 0.0 : amount;
+    }
+
+    /** Reads an exact, non-negative epoch-millisecond value from YAML. */
+    static Long storedTimestamp(Object value) {
+        if (value instanceof Byte || value instanceof Short
+                || value instanceof Integer || value instanceof Long) {
+            long timestamp = ((Number) value).longValue();
+            return timestamp >= 0 ? timestamp : null;
+        }
+        if (value instanceof Float || value instanceof Double) {
+            double timestamp = ((Number) value).doubleValue();
+            if (!Double.isFinite(timestamp) || timestamp < 0 || timestamp != Math.rint(timestamp)
+                    || timestamp >= 0x1.0p63) {
+                return null;
+            }
+            return (long) timestamp;
+        }
+        return null;
     }
 
     private Economy economy() {
@@ -265,7 +386,7 @@ public final class AuctionModule extends EssentialsModule implements Listener {
             player.sendMessage(msgComponent("damaged-item"));
             return;
         }
-        if (Double.isNaN(price) || Double.isInfinite(price)) {
+        if (!Money.isUsable(price) || price >= Money.MAX_ROUNDABLE) {
             player.sendMessage(msgComponent("invalid-price"));
             return;
         }
@@ -295,9 +416,10 @@ public final class AuctionModule extends EssentialsModule implements Listener {
         listing.item = item.clone();
         listing.price = price;
         listing.listed = System.currentTimeMillis();
+        long fallbackDuration = type == Type.SELL ? 172_800_000L : 150_000L;
         long duration = duration(cfgString(type == Type.SELL ? "settings.sell-time" : "settings.bid-time",
-                type == Type.SELL ? "2d" : "2m30s"), type == Type.SELL ? 172_800_000L : 150_000L);
-        listing.expires = listing.listed + duration;
+                type == Type.SELL ? "2d" : "2m30s"), fallbackDuration);
+        listing.expires = deadline(listing.listed, duration, fallbackDuration);
         player.getInventory().setItemInMainHand(null);
         listings.put(listing.id, listing);
         save();
@@ -326,6 +448,10 @@ public final class AuctionModule extends EssentialsModule implements Listener {
             bid(buyer, listing, listing.highestBid > 0
                     ? listing.highestBid + cfgDouble("settings.bid-increment", 1)
                     : listing.price);
+            return;
+        }
+        if (!Money.isUsable(listing.price) || listing.price >= Money.MAX_ROUNDABLE) {
+            buyer.sendMessage(msgComponent("invalid-price"));
             return;
         }
         Economy economy = economy();
@@ -362,6 +488,14 @@ public final class AuctionModule extends EssentialsModule implements Listener {
         }
         if (listing.seller.equals(bidder.getUniqueId())) {
             bidder.sendMessage(msgComponent("own-listing"));
+            return;
+        }
+        if (!Money.isUsable(amount) || amount >= Money.MAX_ROUNDABLE
+                || !Double.isFinite(listing.highestBid) || listing.highestBid < 0
+                || amount <= listing.highestBid) {
+            // In particular, never refund the previous bidder after accepting a
+            // NaN, negative, or non-increasing amount.
+            bidder.sendMessage(msgComponent("invalid-price"));
             return;
         }
         Economy economy = economy();
@@ -409,7 +543,8 @@ public final class AuctionModule extends EssentialsModule implements Listener {
                 if (economy != null) {
                     economy.depositPlayer(plugin.getServer().getOfflinePlayer(listing.seller), listing.highestBid);
                 }
-                listing.claimDeadline = now + duration(cfgString("settings.bid-winner-time", "20d"), 1_728_000_000L);
+                listing.claimDeadline = deadline(now,
+                        duration(cfgString("settings.bid-winner-time", "20d"), 1_728_000_000L), 1_728_000_000L);
                 expired.computeIfAbsent(listing.highestBidder, k -> new ArrayList<>()).add(listing);
                 Player winner = plugin.getServer().getPlayer(listing.highestBidder);
                 if (winner != null) {

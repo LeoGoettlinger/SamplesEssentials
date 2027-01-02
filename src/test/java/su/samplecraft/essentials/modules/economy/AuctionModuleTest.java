@@ -1,12 +1,17 @@
 package su.samplecraft.essentials.modules.economy;
 
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** Tests the defensive reader for the auction's private browse-page state. */
+/** Tests the defensive readers and storage safeguards used by the auction module. */
 class AuctionModuleTest {
 
     @Test
@@ -26,5 +31,83 @@ class AuctionModuleTest {
         assertNull(AuctionModule.parseBrowsePage("browse-SELL--1"));
         assertNull(AuctionModule.parseBrowsePage("browse-SELL-2147483648"));
         assertNull(AuctionModule.parseBrowsePage("browse-OTHER-1"));
+    }
+
+    @Test
+    @DisplayName("reads the merged duration syntax as a duration")
+    void readsDurations() {
+        assertEquals(172_800_000L, AuctionModule.duration("2d", 1));
+        assertEquals(150_000L, AuctionModule.duration("2m 30s", 1));
+        assertEquals(150_000L, AuctionModule.duration("2M 30S", 1));
+        assertEquals(90_061_000L, AuctionModule.duration("1d 1h 1m 1s", 1));
+    }
+
+    @Test
+    @DisplayName("uses the fallback for malformed durations instead of ignoring garbage")
+    void rejectsMalformedDurations() {
+        for (String raw : List.of("", " ", "2", "2x", "2m garbage", "garbage 2m", "-2m", "2m,30s")) {
+            assertEquals(1234L, AuctionModule.duration(raw, 1234), raw);
+        }
+        assertEquals(1234L, AuctionModule.duration(null, 1234));
+        assertEquals(1234L, AuctionModule.duration("0s", 1234));
+    }
+
+    @Test
+    @DisplayName("uses the fallback when duration arithmetic overflows")
+    void rejectsOverflowingDurations() {
+        assertEquals(1234L, AuctionModule.duration("999999999999999999999d", 1234));
+        assertEquals(1234L, AuctionModule.duration("9223372036854775807s", 1234));
+    }
+
+    @Test
+    @DisplayName("does not wrap an expiring deadline into the past")
+    void protectsDeadlineAddition() {
+        assertEquals(2000L, AuctionModule.deadline(1000, 1000, 500));
+        assertEquals(Long.MAX_VALUE - 50, AuctionModule.deadline(Long.MAX_VALUE - 100, 1000, 50));
+        assertEquals(Long.MAX_VALUE, AuctionModule.deadline(Long.MAX_VALUE, 1, 1));
+    }
+
+    @Test
+    @DisplayName("accepts only finite stored amounts with the required sign")
+    void validatesStoredAmounts() {
+        assertEquals(Double.valueOf(10.0), AuctionModule.storedAmount(10, false));
+        assertEquals(Double.valueOf(0.0), AuctionModule.storedAmount(0, true));
+        assertNull(AuctionModule.storedAmount(0, false));
+        assertNull(AuctionModule.storedAmount(-1, true));
+        assertNull(AuctionModule.storedAmount(Double.NaN, true));
+        assertNull(AuctionModule.storedAmount(Double.POSITIVE_INFINITY, true));
+        assertNull(AuctionModule.storedAmount("10", false));
+        assertNull(AuctionModule.storedAmount(null, true));
+    }
+
+    @Test
+    @DisplayName("accepts exact timestamps and rejects fractional or malformed values")
+    void validatesStoredTimestamps() {
+        assertEquals(Long.valueOf(123), AuctionModule.storedTimestamp(123));
+        assertEquals(Long.valueOf(123), AuctionModule.storedTimestamp(123.0));
+        assertEquals(Long.valueOf(Long.MAX_VALUE), AuctionModule.storedTimestamp(Long.MAX_VALUE));
+        assertNull(AuctionModule.storedTimestamp(123.5));
+        assertNull(AuctionModule.storedTimestamp(-1));
+        assertNull(AuctionModule.storedTimestamp("123"));
+        assertNull(AuctionModule.storedTimestamp(Double.NaN));
+        assertNull(AuctionModule.storedTimestamp(0x1.0p63));
+    }
+
+    @Test
+    @DisplayName("keeps unreadable raw entries while removing entries being rewritten")
+    void preservesUnreadableStorageEntries() {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("items.good.price", 10);
+        yaml.set("items.bad.item", "broken");
+        yaml.set("expired.good", List.of("good"));
+        yaml.set("expired.bad", List.of("bad"));
+
+        AuctionModule.removeReplacedEntries(yaml, "items", Set.of("bad"));
+        AuctionModule.removeReplacedEntries(yaml, "expired", Set.of("bad"));
+
+        assertFalse(yaml.contains("items.good"));
+        assertEquals("broken", yaml.getString("items.bad.item"));
+        assertFalse(yaml.contains("expired.good"));
+        assertEquals(List.of("bad"), yaml.getList("expired.bad"));
     }
 }

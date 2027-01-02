@@ -1,4 +1,7 @@
 # Merged from CrazyAuctions-1.7.0.jar (config.yml)
+# Original-only keys intentionally not copied as live settings: Full-Expire-Time,
+# Patches, Sounds.Toggle, BlackList, GUISettings.Category-Settings and the
+# Category1/Category2 GUI buttons. See README.md for the partial-port status.
 settings:
   gui-name: "&4Auction House&8"
   players-current-items: "&8Your Current Listings"

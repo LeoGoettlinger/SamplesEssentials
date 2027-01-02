@@ -32,6 +32,7 @@ separate jar.
 | Plugin | Merged into | What was left out |
 | --- | --- | --- |
 | EliteMobs | `elitemobs` | instanced dungeons, procedural item generation, quests, NPC guilds |
+| CrazyAuctions | `auction` | category GUI, item blacklist, macro-dupe patch, per-listing permission limits and absolute full-expiry lifecycle; legacy data import is still open |
 | FancyNpcs | `npcs` | packet-based player NPC rendering (needs packetevents); NPCs use real entities |
 | EvenMoreFish | `fishing` | item/requirement/reward addons and the journal GUI |
 | EssentialsX | `warps` | everything except warps stays in the jar: kits, jails, worth lists, item databases, per-user data, motd/rules |
@@ -40,7 +41,6 @@ separate jar.
 
 | Old jar | Module |
 | --- | --- |
-| CrazyAuctions | `auction` |
 | AsBounty | `bounty` |
 | StarterKitV2 | `starterkit` |
 | SimplePlayerFreeze | `freeze` |
@@ -76,6 +76,11 @@ can be re-run safely.
 | `LushRewards/` | `data.db` (`lushrewards_users*`) | `general/rewards/users.yml` (playtime, streak, claimed days) |
 | `Essentials/warps/` | `*.yml` (`world-name`, x, y, z, yaw, pitch) | `world/warps/warps.yml` (copied automatically by the `warps` module on first start) |
 | `LevelTools/` | `placed_blocks.db` (10.978 rows) | `gameplay/leveltools/data/placed-blocks.yml` (imported by the module on first start) |
+
+`CrazyAuctions` is not imported yet: its numeric `Items` and `OutOfTime/Cancelled`
+records use different field names and absolute timestamps. The shipped
+`OLD/plugins/CrazyAuctions/data.yml` contains empty sections, so there is no legacy
+listing to migrate in this checkout.
 
 Not imported on purpose: `SetHomeGUI` (ships configs only, no player data - the
 `Essentials/userdata/*.yml` files were checked too and contain no `homes:`
@@ -140,7 +145,7 @@ pushes and pull requests; on pushes it publishes `docs/build-log.txt` with the j
 The suite covers formula parsing and level-range validation, text and money parsing,
 job progress and requirements, legacy importer number conversions, inventory hand-off
 (including exact-position legacy drops), LevelTools and Rewards reward-number and
-range parsing, daily reward day keys, auction browse-page state, finite configuration
+range parsing, daily reward day keys, auction browse-page/duration/storage parsing, finite configuration
 fallbacks, and economy transaction guards.
 
 These are unit tests, not a Paper server integration test. They do not start a
@@ -204,7 +209,7 @@ missing keys fall back to English.
 
 | Module | Merged from | What it does |
 | --- | --- | --- |
-| `auction` | CrazyAuctions-1.7.0.jar | Auction house with selling, bidding, expired items and categories |
+| `auction` | CrazyAuctions-1.7.0.jar | Auction house with selling, bidding and expired items. **Partial port:** the original category GUI, item blacklist, macro-dupe patch, per-listing permission limits and absolute full-expiry lifecycle are not wired up; legacy `Items`/`OutOfTime/Cancelled` import remains open |
 | `bounty` | AsBounty-1.0.0.jar | Bounty GUI with sorting, search and Vault payouts |
 | `clans` | vrx-clans-1.0.4.jar | Clans with ranks, bank, levels, diplomacy, base, clan chat and chat tags. **Partial port:** the original also had clan shop, achievements, quests, mail, profiles, applications, wars, vault, multi-home and a season reward; those config blocks are still present but not wired up |
 | `jobs` | UJobs-1.0.7.jar | Jobs with per-action XP/money rewards, levels and leaderboards |
