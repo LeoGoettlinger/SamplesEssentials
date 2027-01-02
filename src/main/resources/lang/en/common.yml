@@ -32,4 +32,4 @@ world-guard: "{prefix}<red>You can't do that in this world."
 
 import-started: "{prefix}<gray>Scanning legacy plugin folders for player data..."
 import-nothing: "{prefix}<yellow>No supported legacy data folders found (including VRXClans, InventorySave, FancyNpcs and CrazyAuctions)."
-import-done: "{prefix}<green>Import finished for <white>{sources}<green> source(s). Restart or run <white>/samplese reload<green> to load the data."
+import-done: "{prefix}<green>Import finished for <white>{sources}<green> source(s). Modules were reloaded with the imported data."

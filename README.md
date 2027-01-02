@@ -71,9 +71,9 @@ can be re-run safely.
 | `InventorySave/` | `<id>.yml` (`inventory.contents/armors/extras`) | `general/inventorysave/inventories/<id>.yml` |
 | `FancyNpcs/` | `npcs.yml` | `gameplay/npcs/npcs.yml` (only when the target is empty) |
 | `AdvancedHunt/` | `database.db` (`ah_collections`, `ah_treasures`, `ah_player_found`) | `world/advancedhunt/collections.yml` + `players.yml` |
-| `PvPManager/` | `database.db` (`pmr_users`) | `moderation/pvp/players.yml` (PvP toggle + newbie protection) |
+| `PvPManager/` | `database.db` (`pmr_users`) | `moderation/pvp/data/players.yml` (PvP toggle + newbie protection) |
 | `UJobs/` | `storage/ujobs.db` (`ujobs_player_jobs`) | `economy/jobs/data/jobs.yml` (level + xp per job) |
-| `LushRewards/` | `data.db` (`lushrewards_users*`) | `general/rewards/users.yml` (playtime, streak, claimed days) |
+| `LushRewards/` | `data.db` (`lushrewards_users*`) | `general/rewards/data/users.yml` (playtime, daily streak; raw module JSON archive) |
 | `Essentials/warps/` | `*.yml` (`world-name`, x, y, z, yaw, pitch) | `world/warps/warps.yml` (copied automatically by the `warps` module on first start) |
 | `LevelTools/` | `placed_blocks.db` (10.978 rows) | `gameplay/leveltools/data/placed-blocks.yml` (imported by the module on first start) |
 | `CrazyAuctions/` | `data.yml` (`Items`, `OutOfTime/Cancelled`) | `economy/auction/data/auctions.yml` |
@@ -81,9 +81,15 @@ can be re-run safely.
 The CrazyAuctions importer converts active listings and expired/cancelled items,
 preserves item payloads and maps the legacy bid state to the merged price fields.
 The original `Full-Time` and `StoreID` metadata has no merged equivalent. Existing
-target entries and previous imports are skipped; run `/samplese reload` after the
-import to load the converted data. The shipped `OLD/plugins/CrazyAuctions/data.yml`
+target entries and previous imports are skipped; the import reloads the modules so
+the converted data is loaded immediately. The shipped `OLD/plugins/CrazyAuctions/data.yml`
 contains empty sections, so this checkout has no legacy listings to migrate.
+
+The LushRewards importer preserves total playtime and converts the current daily
+playtime/claim window. An expired daily window starts at zero so old goals are not
+paid again. The unported global-playtime module and date-based `collectedDays` are
+archived under `legacy-import.lushrewards` instead of being mistaken for goal ids.
+Existing target users and malformed or unsafe rows are skipped and reported.
 
 Not imported on purpose: `SetHomeGUI` (ships configs only, no player data - the
 `Essentials/userdata/*.yml` files were checked too and contain no `homes:`

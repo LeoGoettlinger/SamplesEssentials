@@ -97,6 +97,9 @@ public final class RewardsModule extends EssentialsModule implements Listener {
         long dayStart = 0L;
         /** Number of rewards already granted for each sorted playtime-goal index. */
         final Map<Integer, Long> claimedGoalCounts = new HashMap<>();
+        /** Relative playtime already claimed by the legacy daily module. */
+        long legacyClaimedPlaytime = 0L;
+        boolean legacyPlaytimeCurrent = false;
     }
 
     private ModuleStorage storage;
@@ -267,6 +270,35 @@ public final class RewardsModule extends EssentialsModule implements Listener {
         return periods >= Long.MAX_VALUE ? Long.MAX_VALUE : periods + 1;
     }
 
+    /**
+     * Number of rewards the old LushRewards collection had made available at a
+     * relative playtime. Unlike the merged one-shot rule, the old module used a
+     * strict {@code startMinute < playtime} check for one-shot goals. Keeping that
+     * distinction here prevents an imported claim timestamp from paying a goal twice.
+     */
+    static long legacyAmountAvailableAt(long playtime, int startMinute, int repeat,
+                                        Integer repeatsUntil) {
+        if (playtime < startMinute) {
+            return 0;
+        }
+        int frequency = repeat != 0 ? repeat : (repeatsUntil == null ? 0 : 1);
+        if (frequency <= 0) {
+            return playtime > startMinute ? 1 : 0;
+        }
+        long end = repeatsUntil == null ? playtime : Math.min(playtime, repeatsUntil.longValue());
+        if (end < startMinute) {
+            return 0;
+        }
+        long distance;
+        try {
+            distance = Math.subtractExact(end, (long) startMinute);
+        } catch (ArithmeticException e) {
+            return Long.MAX_VALUE;
+        }
+        long periods = distance / frequency;
+        return periods >= Long.MAX_VALUE ? Long.MAX_VALUE : periods + 1;
+    }
+
     static Integer dailyDay(org.bukkit.configuration.ConfigurationSection root, String key) {
         String day = root.getString(key + ".on-day-num");
         if (day != null) {
@@ -341,6 +373,12 @@ public final class RewardsModule extends EssentialsModule implements Listener {
             return;
         }
         for (String key : section.getKeys(false)) {
+            if (!section.isConfigurationSection(key)) {
+                // Do not turn a scalar/unreadable row into defaults and overwrite it
+                // on the next save. The importer uses the same conservative rule.
+                plugin.getLogger().warning("Rewards: preserving non-section user entry '" + key + "'");
+                continue;
+            }
             try {
                 UUID id = UUID.fromString(key);
                 PlayerData playerData = new PlayerData();
@@ -363,6 +401,21 @@ public final class RewardsModule extends EssentialsModule implements Listener {
 
     private void loadClaimedGoalCounts(PlayerData playerData, String key) {
         String path = "users." + key;
+        long legacyClaimed = storage.yaml().getLong(path + ".legacy-import.playtime-claimed", -1L);
+        boolean legacyCurrent = storage.yaml().getBoolean(
+                path + ".legacy-import.playtime-current", false);
+        if (legacyCurrent) {
+            if (legacyClaimed < 0 || legacyClaimed > playerData.playtimeMinutesToday) {
+                // Do not load a half-migrated row: guessing here could pay old goals
+                // twice. loadData() reports and preserves the original YAML instead.
+                throw new IllegalArgumentException("invalid legacy playtime migration marker");
+            }
+            playerData.legacyClaimedPlaytime = legacyClaimed;
+            playerData.legacyPlaytimeCurrent = true;
+        } else if (storage.yaml().contains(path + ".legacy-import.playtime-current")) {
+            playerData.legacyClaimedPlaytime = Math.max(0L, legacyClaimed);
+        }
+
         var counts = storage.yaml().getConfigurationSection(path + ".claimed-goal-counts");
         if (counts != null) {
             for (String goalKey : counts.getKeys(false)) {
@@ -374,6 +427,19 @@ public final class RewardsModule extends EssentialsModule implements Listener {
                     }
                 } catch (NumberFormatException e) {
                     plugin.getLogger().warning("Rewards: ignoring invalid claimed-goal index '" + goalKey + "'");
+                }
+            }
+            return;
+        }
+        if (legacyCurrent) {
+            // LushRewards stored a global-minute timestamp, not goal indexes. Convert
+            // it with the old module's availability rules before the first new tick.
+            for (int i = 0; i < playtimeGoals.size(); i++) {
+                TimedGoal goal = playtimeGoals.get(i);
+                long count = legacyAmountAvailableAt(legacyClaimed, goal.minutes(),
+                        goal.repeat(), goal.repeatsUntil());
+                if (count > 0) {
+                    playerData.claimedGoalCounts.put(i, count);
                 }
             }
             return;
@@ -403,6 +469,14 @@ public final class RewardsModule extends EssentialsModule implements Listener {
                     .toList();
             storage.yaml().set(path + ".claimed-goals", claimed);
             storage.yaml().set(path + ".claimed-goal-counts", new HashMap<>(playerData.claimedGoalCounts));
+            if (storage.yaml().contains(path + ".legacy-import.playtime-current")) {
+                // Keep the migration marker at the last actually granted playtime,
+                // not at the current (possibly not yet claimed) playtime.
+                storage.yaml().set(path + ".legacy-import.playtime-current",
+                        playerData.legacyPlaytimeCurrent);
+                storage.yaml().set(path + ".legacy-import.playtime-claimed",
+                        Math.max(0L, playerData.legacyClaimedPlaytime));
+            }
         });
         storage.save();
     }
@@ -466,6 +540,12 @@ public final class RewardsModule extends EssentialsModule implements Listener {
         // reward-mode: streak resets the ladder on a missed day, "static" keeps
         // the day the player reached so it never goes backwards.
         String rewardMode = dailyString("reward-mode", "streak").toLowerCase(java.util.Locale.ROOT);
+        if (!rewardMode.equals("static") && playerData.lastClaim == 0 && playerData.streak > 0) {
+            // The first LushRewards importer could store a streak without a claim
+            // date. The old module treats that as a missed day on the next claim;
+            // do not increment the stale streak as though yesterday was claimed.
+            playerData.streak = 0;
+        }
         boolean streakContinues = rewardMode.equals("static") || playerData.lastClaim != 0
                 && java.time.Instant.ofEpochMilli(playerData.lastClaim).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
                 .plusDays(1).equals(java.time.Instant.ofEpochMilli(now)
@@ -532,6 +612,7 @@ public final class RewardsModule extends EssentialsModule implements Listener {
             }
             playerData.playtimeMinutesToday += minutes;
             playerData.playtimeTotalMinutes += minutes;
+            boolean granted = false;
             for (int i = 0; i < playtimeGoals.size(); i++) {
                 TimedGoal goal = playtimeGoals.get(i);
                 long available = goal.amountAvailableAt(playerData.playtimeMinutesToday);
@@ -543,7 +624,11 @@ public final class RewardsModule extends EssentialsModule implements Listener {
                     }
                     playerData.claimedGoalCounts.put(i, available);
                     player.sendMessage(msgComponent("playtime-given", "minutes", String.valueOf(goal.minutes())));
+                    granted = true;
                 }
+            }
+            if (granted && playerData.legacyPlaytimeCurrent) {
+                playerData.legacyClaimedPlaytime = playerData.playtimeMinutesToday;
             }
             resetPlaytimeIfNeeded(playerData, now);
         }
@@ -565,6 +650,8 @@ public final class RewardsModule extends EssentialsModule implements Listener {
             playerData.playtimeMinutesToday = 0;
             playerData.claimedGoalCounts.clear();
             playerData.dayStart = now;
+            playerData.legacyPlaytimeCurrent = false;
+            playerData.legacyClaimedPlaytime = 0L;
         }
     }
 
@@ -820,7 +907,12 @@ public final class RewardsModule extends EssentialsModule implements Listener {
                         return true;
                     }
                     try {
-                        data(target).playtimeMinutesToday = Long.parseLong(args[1]);
+                        PlayerData targetData = data(target);
+                        targetData.playtimeMinutesToday = Long.parseLong(args[1]);
+                        // A manual playtime edit takes over from the legacy marker;
+                        // otherwise a later reload could reject the edited value.
+                        targetData.legacyPlaytimeCurrent = false;
+                        targetData.legacyClaimedPlaytime = 0L;
                         saveData();
                         player.sendMessage(msgComponent("playtime-set",
                                 "player", target.getName(), "playtime", args[1]));

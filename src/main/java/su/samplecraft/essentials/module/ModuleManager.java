@@ -156,8 +156,16 @@ public final class ModuleManager {
         }
         if (args[0].equalsIgnoreCase("import")) {
             sender.sendMessage(plugin.getLang().component("import-started"));
-            java.util.List<su.samplecraft.essentials.migrate.LegacyImporter.Report> reports =
-                    new su.samplecraft.essentials.migrate.LegacyImporter(plugin).run();
+            // Modules keep their YAML trees in memory and save them on disable.
+            // Stop them first, otherwise a reload after the import would write the
+            // pre-import tree over the files that were just converted.
+            disableAll();
+            java.util.List<su.samplecraft.essentials.migrate.LegacyImporter.Report> reports;
+            try {
+                reports = new su.samplecraft.essentials.migrate.LegacyImporter(plugin).run();
+            } finally {
+                enableConfiguredModules();
+            }
             if (reports.isEmpty()) {
                 sender.sendMessage(plugin.getLang().component("import-nothing"));
                 return true;

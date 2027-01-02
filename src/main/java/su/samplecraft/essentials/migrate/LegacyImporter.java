@@ -15,6 +15,10 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.Statement;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -41,6 +45,8 @@ import java.util.UUID;
  *       {@code general/inventorysave/inventories/<id>.yml}</li>
  *   <li>{@code FancyNpcs} - {@code npcs.yml} into {@code gameplay/npcs/npcs.yml}
  *       (only if the target has no NPCs yet)</li>
+ *   <li>{@code LushRewards} - {@code data.db} into
+ *       {@code general/rewards/data/users.yml}, with the original module JSON archived</li>
  *   <li>{@code CrazyAuctions} - {@code data.yml} into
  *       {@code economy/auction/data/auctions.yml}</li>
  * </ul>
@@ -601,7 +607,7 @@ public final class LegacyImporter {
         if (!database.isFile()) {
             return new Report("pvp", 0, 0, List.of("no database.db found"));
         }
-        File target = new File(plugin.getDataFolder(), "moderation/pvp/players.yml");
+        File target = new File(plugin.getDataFolder(), "moderation/pvp/data/players.yml");
         File parent = target.getParentFile();
         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
             return new Report("pvp", 0, 0, List.of("could not create " + parent));
@@ -891,64 +897,110 @@ public final class LegacyImporter {
         if (!database.isFile()) {
             return new Report("rewards", 0, 0, List.of("no data.db found"));
         }
-        File target = new File(plugin.getDataFolder(), "general/rewards/users.yml");
+        File target = new File(plugin.getDataFolder(), "general/rewards/data/users.yml");
         File parent = target.getParentFile();
         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
             return new Report("rewards", 0, 0, List.of("could not create " + parent));
         }
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(target);
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
+            // loadConfiguration() would turn an unreadable file into an empty
+            // configuration and a later save could overwrite the only copy.
+            if (target.exists()) {
+                yaml.load(target);
+            }
+        } catch (Exception e) {
+            return new Report("rewards", 0, 0,
+                    List.of("target is unreadable: " + auctionReason(e)));
+        }
+        if ((yaml.contains("users") && yaml.getConfigurationSection("users") == null)
+                || (yaml.contains("legacy-import")
+                && yaml.getConfigurationSection("legacy-import") == null)
+                || (yaml.contains("legacy-import.lushrewards")
+                && yaml.getConfigurationSection("legacy-import.lushrewards") == null)) {
+            return new Report("rewards", 0, 0,
+                    List.of("target users/legacy-import is not a YAML section"));
+        }
         int imported = 0;
         int skipped = 0;
         List<String> notes = new ArrayList<>();
         Connection connection = null;
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate today = LocalDate.now(zone);
         try {
             connection = openSqlite(database, plugins);
             if (connection == null) {
                 return new Report("rewards", 0, 0,
                         List.of("no SQLite driver available - copy the data by hand"));
             }
-            Map<String, String> moduleJson = new LinkedHashMap<>();
+            Map<String, String> dailyJson = new LinkedHashMap<>();
+            Map<String, String> dailyPlaytimeJson = new LinkedHashMap<>();
+            Map<String, String> globalPlaytimeJson = new LinkedHashMap<>();
             try (Statement statement = connection.createStatement();
                  ResultSet rows = statement.executeQuery(
-                         "SELECT uuid, \"daily-rewards_data\", \"global-playtime-rewards_data\" "
-                                 + "FROM lushrewards_users_modules")) {
+                         "SELECT uuid, \"daily-playtime-rewards_data\", \"global-playtime-rewards_data\", "
+                                 + "\"daily-rewards_data\" FROM lushrewards_users_modules")) {
                 while (rows.next()) {
-                    moduleJson.put(rows.getString("uuid"), rows.getString(2));
-                    String playtime = rows.getString(3);
-                    if (playtime != null) {
-                        moduleJson.put("playtime:" + rows.getString("uuid"), playtime);
+                    String uuid = rewardUuid(rows.getString("uuid"));
+                    if (uuid == null) {
+                        notes.add("rewards: invalid uuid in lushrewards_users_modules");
+                        continue;
                     }
+                    dailyPlaytimeJson.put(uuid, rows.getString(2));
+                    globalPlaytimeJson.put(uuid, rows.getString(3));
+                    dailyJson.put(uuid, rows.getString(4));
                 }
             }
             try (Statement statement = connection.createStatement();
                  ResultSet rows = statement.executeQuery(
                          "SELECT uuid, `data` FROM lushrewards_users")) {
                 while (rows.next()) {
-                    String uuid = rows.getString("uuid");
-                    if (uuid == null || uuid.isBlank()) {
+                    String uuid = rewardUuid(rows.getString("uuid"));
+                    if (uuid == null) {
+                        skipped++;
+                        notes.add("rewards: invalid or missing user uuid");
                         continue;
                     }
                     String path = "users." + uuid;
-                    if (yaml.getConfigurationSection(path) != null) {
+                    String archive = "legacy-import.lushrewards." + uuid;
+                    // contains(), rather than getConfigurationSection(), also
+                    // protects a scalar or otherwise unreadable existing entry.
+                    if (yaml.contains(path)) {
                         skipped++;
                         continue;
                     }
-                    String totalJson = rows.getString(2);
-                    yaml.set(path + ".playtime-total",
-                            longValue(totalJson, "minutesPlayed"));
-                    String daily = moduleJson.get(uuid);
-                    if (daily != null) {
-                        yaml.set(path + ".streak", (int) longValue(daily, "streak"));
-                        yaml.set(path + ".day", Math.max(1, (int) longValue(daily, "dayNum")));
-                        List<Integer> collected = intList(daily, "collectedDays");
-                        if (!collected.isEmpty()) {
-                            yaml.set(path + ".claimed-goals", collected);
-                        }
+                    if (yaml.contains(archive)) {
+                        skipped++;
+                        notes.add("rewards " + uuid + ": previous import archive already exists");
+                        continue;
                     }
-                    imported++;
+                    try {
+                        String totalJson = rows.getString(2);
+                        Map<String, Object> values = rewardUserValues(totalJson,
+                                dailyPlaytimeJson.get(uuid), globalPlaytimeJson.get(uuid),
+                                dailyJson.get(uuid), today, zone);
+                        // Nothing is written until every source field has passed
+                        // validation. A bad row therefore cannot be half imported.
+                        for (Map.Entry<String, Object> entry : values.entrySet()) {
+                            yaml.set(path + "." + entry.getKey(), entry.getValue());
+                        }
+                        archiveRewardJson(yaml, archive, "user", totalJson);
+                        archiveRewardJson(yaml, archive, "daily-playtime",
+                                dailyPlaytimeJson.get(uuid));
+                        archiveRewardJson(yaml, archive, "global-playtime",
+                                globalPlaytimeJson.get(uuid));
+                        archiveRewardJson(yaml, archive, "daily-rewards", dailyJson.get(uuid));
+                        yaml.set(archive + ".imported", true);
+                        imported++;
+                    } catch (Exception e) {
+                        skipped++;
+                        notes.add("rewards " + uuid + ": " + auctionReason(e));
+                    }
                 }
             }
-            yaml.save(target);
+            if (imported > 0) {
+                yaml.save(target);
+            }
         } catch (Exception e) {
             notes.add("error: " + e.getMessage());
         } finally {
@@ -1076,6 +1128,214 @@ public final class LegacyImporter {
             throw new IllegalArgumentException("item is not serialized item data");
         }
         return Base64.getEncoder().encodeToString(stack.serializeAsBytes());
+    }
+
+    /** Normalizes a legacy UUID before using it as a YAML path segment. */
+    private static String rewardUuid(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(value).toString();
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static void archiveRewardJson(YamlConfiguration yaml, String archive,
+                                          String module, String json) {
+        if (json != null) {
+            yaml.set(archive + "." + module, json);
+        }
+    }
+
+    /**
+     * Converts one LushRewards user without touching a server or a database.
+     *
+     * <p>The old daily playtime module stores global-minute timestamps. Its current
+     * window is {@code total - previousDayEndPlaytime}; the last claimed window is
+     * {@code lastCollectedPlaytime - previousDayEndPlaytime}. The merged module uses
+     * the latter as a migration marker and derives its goal counters from the goals
+     * it actually loaded. An expired daily window is reset instead of being carried
+     * into the new module, which would otherwise grant old rewards a second time.
+     *
+     * <p>The separate global-playtime module and the date-based daily collection are
+     * deliberately not interpreted as goal ids. Their original JSON is archived by
+     * the caller. Daily dayNum is advanced when the legacy row says that the latest
+     * join day was already claimed, matching the merged module's next-day counter.
+     */
+    static Map<String, Object> rewardUserValues(String totalJson, String dailyPlaytimeJson,
+                                                 String globalPlaytimeJson, String dailyJson,
+                                                 LocalDate today) {
+        return rewardUserValues(totalJson, dailyPlaytimeJson, globalPlaytimeJson, dailyJson,
+                today, ZoneId.systemDefault());
+    }
+
+    static Map<String, Object> rewardUserValues(String totalJson, String dailyPlaytimeJson,
+                                                 String globalPlaytimeJson, String dailyJson,
+                                                 LocalDate today, ZoneId zone) {
+        if (today == null || zone == null) {
+            throw new IllegalArgumentException("missing import date or timezone");
+        }
+        YamlConfiguration total = rewardJson(totalJson, "user");
+        long totalMinutes = rewardLong(total, "minutesPlayed");
+        if (totalMinutes < 0) {
+            throw new IllegalArgumentException("negative minutesPlayed");
+        }
+        YamlConfiguration dailyPlaytime = optionalRewardJson(dailyPlaytimeJson, "daily playtime");
+        YamlConfiguration globalPlaytime = optionalRewardJson(globalPlaytimeJson, "global playtime");
+        YamlConfiguration daily = optionalRewardJson(dailyJson, "daily rewards");
+
+        // Although global goals are not ported yet, validate a present payload so a
+        // corrupt row is reported rather than silently imported as a healthy user.
+        if (globalPlaytime != null) {
+            long previous = rewardLong(globalPlaytime, "previousDayEndPlaytime");
+            long last = rewardLong(globalPlaytime, "lastCollectedPlaytime");
+            LocalDate start = rewardDate(globalPlaytime, "startDate", true);
+            requireRewardDateNotFuture(start, today, "global startDate");
+            if (previous < 0 || last < previous || last > totalMinutes || previous > totalMinutes) {
+                throw new IllegalArgumentException("inconsistent global playtime data");
+            }
+        }
+
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("playtime-total", totalMinutes);
+        boolean currentPlaytimeWindow = false;
+        long claimedPlaytime = 0L;
+        if (dailyPlaytime != null) {
+            long previous = rewardLong(dailyPlaytime, "previousDayEndPlaytime");
+            long last = rewardLong(dailyPlaytime, "lastCollectedPlaytime");
+            LocalDate start = rewardDate(dailyPlaytime, "startDate", true);
+            requireRewardDateNotFuture(start, today, "daily playtime startDate");
+            if (previous < 0 || last < previous || last > totalMinutes || previous > totalMinutes) {
+                throw new IllegalArgumentException("inconsistent daily playtime data");
+            }
+            currentPlaytimeWindow = start.equals(today);
+            values.put("playtime-today", currentPlaytimeWindow ? totalMinutes - previous : 0L);
+            values.put("day-start", rewardDateStart(currentPlaytimeWindow ? start : today, zone));
+            claimedPlaytime = last - previous;
+            values.put("legacy-import.playtime-claimed", claimedPlaytime);
+            values.put("legacy-import.playtime-current", currentPlaytimeWindow);
+        } else {
+            // A disabled/absent old playtime module has no daily window to restore.
+            values.put("playtime-today", 0L);
+            values.put("day-start", rewardDateStart(today, zone));
+            values.put("legacy-import.playtime-current", false);
+        }
+
+        int day = 1;
+        int streak = 0;
+        long lastClaim = 0L;
+        if (daily != null) {
+            long legacyDay = rewardLong(daily, "dayNum");
+            long legacyStreak = rewardLong(daily, "streak");
+            long highestStreak = rewardLong(daily, "highestStreak");
+            LocalDate start = rewardDate(daily, "startDate", true);
+            LocalDate lastJoin = rewardDate(daily, "lastJoinDate", true);
+            LocalDate lastCollected = rewardDate(daily, "lastCollectedDate", false);
+            requireRewardDateNotFuture(start, today, "daily startDate");
+            requireRewardDateNotFuture(lastJoin, today, "daily lastJoinDate");
+            if (lastCollected != null) {
+                requireRewardDateNotFuture(lastCollected, today, "daily lastCollectedDate");
+            }
+            if (legacyDay < 1 || legacyDay > Integer.MAX_VALUE
+                    || legacyStreak < 0 || legacyStreak > Integer.MAX_VALUE
+                    || highestStreak < 0 || highestStreak > Integer.MAX_VALUE) {
+                throw new IllegalArgumentException("invalid daily reward progress");
+            }
+            validateRewardDayList(daily);
+            boolean claimedOnLatestJoin = lastCollected != null
+                    && !lastCollected.isBefore(lastJoin);
+            long mappedDay = legacyDay + (claimedOnLatestJoin ? 1L : 0L);
+            if (mappedDay > Integer.MAX_VALUE) {
+                throw new IllegalArgumentException("daily reward day overflow");
+            }
+            day = (int) mappedDay;
+            streak = (int) legacyStreak;
+            if (lastCollected != null) {
+                lastClaim = rewardDateStart(lastCollected, zone);
+            }
+        }
+        values.put("day", day);
+        values.put("streak", streak);
+        values.put("last-claim", lastClaim);
+        // claimedPlaytime is intentionally a migration marker, not claimed-goals:
+        // collectedDays belongs to a different, unported reward module.
+        return values;
+    }
+
+    private static YamlConfiguration optionalRewardJson(String raw, String label) {
+        return raw == null ? null : rewardJson(raw, label);
+    }
+
+    private static YamlConfiguration rewardJson(String raw, String label) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException(label + " JSON is missing");
+        }
+        String trimmed = raw.trim();
+        if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
+            throw new IllegalArgumentException(label + " JSON is not an object");
+        }
+        try {
+            YamlConfiguration parsed = new YamlConfiguration();
+            // JSON is a YAML subset. Using Bukkit's parser avoids a second JSON
+            // dependency and, importantly, does not scan numbers with a regex.
+            parsed.loadFromString(raw);
+            return parsed;
+        } catch (Exception e) {
+            throw new IllegalArgumentException(label + " JSON is malformed", e);
+        }
+    }
+
+    private static long rewardLong(YamlConfiguration json, String key) {
+        Long value = exactLong(json.get(key));
+        if (value == null) {
+            throw new IllegalArgumentException("invalid or missing " + key);
+        }
+        return value;
+    }
+
+    private static LocalDate rewardDate(YamlConfiguration json, String key, boolean required) {
+        Object raw = json.get(key);
+        if (raw == null) {
+            if (required) {
+                throw new IllegalArgumentException("missing " + key);
+            }
+            return null;
+        }
+        try {
+            return LocalDate.parse(String.valueOf(raw).trim(), DateTimeFormatter.ISO_LOCAL_DATE);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("invalid " + key, e);
+        }
+    }
+
+    private static void requireRewardDateNotFuture(LocalDate date, LocalDate today, String label) {
+        if (date.isAfter(today)) {
+            throw new IllegalArgumentException(label + " is in the future");
+        }
+    }
+
+    private static long rewardDateStart(LocalDate date, ZoneId zone) {
+        long value = date.atStartOfDay(zone).toInstant().toEpochMilli();
+        // Zero is the merged module's "not claimed / not initialized" sentinel.
+        return value == 0L ? 1L : value;
+    }
+
+    private static void validateRewardDayList(YamlConfiguration daily) {
+        Object raw = daily.get("collectedDays");
+        if (raw == null) {
+            return;
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException("invalid collectedDays");
+        }
+        for (Object entry : list) {
+            Long day = exactLong(entry);
+            if (day == null || day < 1 || day > Integer.MAX_VALUE) {
+                throw new IllegalArgumentException("invalid collectedDays entry");
+            }
+        }
     }
 
     private static String auctionReason(Exception e) {

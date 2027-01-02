@@ -116,4 +116,34 @@ class RewardsModuleTest {
                     RewardsModule.amountAvailableAt(Long.MAX_VALUE, Integer.MIN_VALUE, 1, null));
         }
     }
+
+    @Nested
+    @DisplayName("legacy LushRewards playtime ranges")
+    class LegacyPlaytimeRanges {
+
+        @Test
+        @DisplayName("one-shot goals retain the old strict threshold")
+        void oneShotUsesLegacyThreshold() {
+            assertEquals(0L, RewardsModule.legacyAmountAvailableAt(15, 15, 0, null));
+            assertEquals(1L, RewardsModule.legacyAmountAvailableAt(16, 15, 0, null));
+            assertEquals(1L, RewardsModule.legacyAmountAvailableAt(60, 15, 0, null));
+        }
+
+        @Test
+        @DisplayName("repeated and bounded goals retain their original counts")
+        void repeatedGoals() {
+            assertEquals(1L, RewardsModule.legacyAmountAvailableAt(60, 60, 30, null));
+            assertEquals(2L, RewardsModule.legacyAmountAvailableAt(90, 60, 30, null));
+            assertEquals(3L, RewardsModule.legacyAmountAvailableAt(120, 60, 30, null));
+            assertEquals(2L, RewardsModule.legacyAmountAvailableAt(180, 60, 30, 120));
+            assertEquals(0L, RewardsModule.legacyAmountAvailableAt(30, 30, 0, 25));
+        }
+
+        @Test
+        @DisplayName("large legacy values saturate instead of wrapping")
+        void overflowIsSafe() {
+            assertEquals(Long.MAX_VALUE,
+                    RewardsModule.legacyAmountAvailableAt(Long.MAX_VALUE, Integer.MIN_VALUE, 1, null));
+        }
+    }
 }
