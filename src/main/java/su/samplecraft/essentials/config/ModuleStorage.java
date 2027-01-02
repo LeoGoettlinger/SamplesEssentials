@@ -23,11 +23,39 @@ public final class ModuleStorage {
     private final Object flushLock = new Object();
     private boolean flushQueued;
     private YamlConfiguration cfg;
+    /** A malformed existing file must never be replaced by an empty configuration. */
+    private boolean unreadable;
 
     public ModuleStorage(SamplesEssentials plugin, File folder, String fileName) {
         this.plugin = plugin;
         this.file = new File(folder, fileName);
-        this.cfg = YamlConfiguration.loadConfiguration(file);
+        try {
+            this.cfg = load(file);
+            this.unreadable = false;
+        } catch (Exception e) {
+            this.cfg = new YamlConfiguration();
+            this.unreadable = true;
+            warn("Preserving unreadable YAML " + file + ": " + e.getMessage());
+        }
+    }
+
+    /** Strict loader: unlike loadConfiguration(), malformed input is an error. */
+    static YamlConfiguration load(File file) throws Exception {
+        if (!file.exists()) {
+            return new YamlConfiguration();
+        }
+        YamlConfiguration loaded = new YamlConfiguration();
+        loaded.load(file);
+        return loaded;
+    }
+
+    private void warn(String message) {
+        // The offline constructor is useful for storage recovery tools and tests.
+        if (plugin == null) {
+            java.util.logging.Logger.getLogger(ModuleStorage.class.getName()).warning(message);
+        } else {
+            plugin.getLogger().warning(message);
+        }
     }
 
     public YamlConfiguration yaml() {
@@ -105,7 +133,7 @@ public final class ModuleStorage {
         // writes; the sequence check drops a stale snapshot that lost the race.
         writeLock.lock();
         try {
-            if (seq <= lastWrittenSeq) {
+            if (seq <= lastWrittenSeq || unreadable) {
                 return;
             }
             lastWrittenSeq = seq;
@@ -118,13 +146,29 @@ public final class ModuleStorage {
                 writer.write(contents);
             }
         } catch (IOException e) {
-            plugin.getLogger().warning("Could not save " + file.getName() + ": " + e.getMessage());
+            warn("Could not save " + file.getName() + ": " + e.getMessage());
         } finally {
             writeLock.unlock();
         }
     }
 
     public void reload() {
-        this.cfg = YamlConfiguration.loadConfiguration(file);
+        writeLock.lock();
+        try {
+            // Invalidate snapshots queued before this reload. Otherwise an old
+            // async snapshot could write over a file which was just repaired or
+            // deliberately left unreadable.
+            lastWrittenSeq = snapshotSeq.incrementAndGet();
+            try {
+                this.cfg = load(file);
+                this.unreadable = false;
+            } catch (Exception e) {
+                this.cfg = new YamlConfiguration();
+                this.unreadable = true;
+                warn("Preserving unreadable YAML " + file + ": " + e.getMessage());
+            }
+        } finally {
+            writeLock.unlock();
+        }
     }
 }
