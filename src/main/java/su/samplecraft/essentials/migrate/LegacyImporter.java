@@ -15,6 +15,7 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.Statement;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -1118,6 +1119,13 @@ public final class LegacyImporter {
 
     /** Exact integral YAML value, without the truncating double conversion used by num(). */
     static Long exactLong(Object value) {
+        if (value instanceof BigDecimal number) {
+            try {
+                return number.longValueExact();
+            } catch (ArithmeticException e) {
+                return null;
+            }
+        }
         if (value instanceof Byte || value instanceof Short
                 || value instanceof Integer || value instanceof Long) {
             return ((Number) value).longValue();
@@ -1213,14 +1221,14 @@ public final class LegacyImporter {
         if (today == null || zone == null) {
             throw new IllegalArgumentException("missing import date or timezone");
         }
-        YamlConfiguration total = rewardJson(totalJson, "user");
+        Map<String, Object> total = rewardJson(totalJson, "user");
         long totalMinutes = rewardLong(total, "minutesPlayed");
         if (totalMinutes < 0) {
             throw new IllegalArgumentException("negative minutesPlayed");
         }
-        YamlConfiguration dailyPlaytime = optionalRewardJson(dailyPlaytimeJson, "daily playtime");
-        YamlConfiguration globalPlaytime = optionalRewardJson(globalPlaytimeJson, "global playtime");
-        YamlConfiguration daily = optionalRewardJson(dailyJson, "daily rewards");
+        Map<String, Object> dailyPlaytime = optionalRewardJson(dailyPlaytimeJson, "daily playtime");
+        Map<String, Object> globalPlaytime = optionalRewardJson(globalPlaytimeJson, "global playtime");
+        Map<String, Object> daily = optionalRewardJson(dailyJson, "daily rewards");
 
         // Although global goals are not ported yet, validate a present payload so a
         // corrupt row is reported rather than silently imported as a healthy user.
@@ -1300,30 +1308,22 @@ public final class LegacyImporter {
         return values;
     }
 
-    private static YamlConfiguration optionalRewardJson(String raw, String label) {
+    private static Map<String, Object> optionalRewardJson(String raw, String label) {
         return raw == null ? null : rewardJson(raw, label);
     }
 
-    private static YamlConfiguration rewardJson(String raw, String label) {
+    private static Map<String, Object> rewardJson(String raw, String label) {
         if (raw == null || raw.isBlank()) {
             throw new IllegalArgumentException(label + " JSON is missing");
         }
-        String trimmed = raw.trim();
-        if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
-            throw new IllegalArgumentException(label + " JSON is not an object");
-        }
         try {
-            YamlConfiguration parsed = new YamlConfiguration();
-            // JSON is a YAML subset. Using Bukkit's parser avoids a second JSON
-            // dependency and, importantly, does not scan numbers with a regex.
-            parsed.loadFromString(raw);
-            return parsed;
+            return LegacyJson.object(raw);
         } catch (Exception e) {
             throw new IllegalArgumentException(label + " JSON is malformed", e);
         }
     }
 
-    private static long rewardLong(YamlConfiguration json, String key) {
+    private static long rewardLong(Map<String, Object> json, String key) {
         Long value = exactLong(json.get(key));
         if (value == null) {
             throw new IllegalArgumentException("invalid or missing " + key);
@@ -1331,7 +1331,7 @@ public final class LegacyImporter {
         return value;
     }
 
-    private static LocalDate rewardDate(YamlConfiguration json, String key, boolean required) {
+    private static LocalDate rewardDate(Map<String, Object> json, String key, boolean required) {
         Object raw = json.get(key);
         if (raw == null) {
             if (required) {
@@ -1358,7 +1358,7 @@ public final class LegacyImporter {
         return value == 0L ? 1L : value;
     }
 
-    private static void validateRewardDayList(YamlConfiguration daily) {
+    private static void validateRewardDayList(Map<String, Object> daily) {
         Object raw = daily.get("collectedDays");
         if (raw == null) {
             return;

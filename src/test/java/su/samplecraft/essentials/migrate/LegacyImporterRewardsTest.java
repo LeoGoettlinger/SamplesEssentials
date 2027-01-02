@@ -129,6 +129,12 @@ class LegacyImporterRewardsTest {
         void malformedFields() {
             assertThrows(IllegalArgumentException.class, () -> LegacyImporter.rewardUserValues(
                     "not json", null, null, null, TODAY, UTC));
+            assertThrows(IllegalArgumentException.class, () -> LegacyImporter.rewardUserValues(
+                    "{\"minutesPlayed\":2892,\"minutesPlayed\":3}", null, null, null, TODAY, UTC));
+            assertThrows(IllegalArgumentException.class, () -> LegacyImporter.rewardUserValues(
+                    "{\"minutesPlayed\":2892,}", null, null, null, TODAY, UTC));
+            assertThrows(IllegalArgumentException.class, () -> LegacyImporter.rewardUserValues(
+                    "{\"minutesPlayed\":!!str 2892}", null, null, null, TODAY, UTC));
             assertThrows(IllegalArgumentException.class, () -> LegacyImporter.rewardUserValues(TOTAL,
                     "{\"lastCollectedPlaytime\":1,\"startDate\":\"not-a-date\","
                             + "\"previousDayEndPlaytime\":0}", null, null, TODAY, UTC));
