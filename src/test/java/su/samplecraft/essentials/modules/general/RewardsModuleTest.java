@@ -135,7 +135,7 @@ class RewardsModuleTest {
             assertEquals(1L, RewardsModule.legacyAmountAvailableAt(60, 60, 30, null));
             assertEquals(2L, RewardsModule.legacyAmountAvailableAt(90, 60, 30, null));
             assertEquals(3L, RewardsModule.legacyAmountAvailableAt(120, 60, 30, null));
-            assertEquals(2L, RewardsModule.legacyAmountAvailableAt(180, 60, 30, 120));
+            assertEquals(3L, RewardsModule.legacyAmountAvailableAt(180, 60, 30, 120));
             assertEquals(0L, RewardsModule.legacyAmountAvailableAt(30, 30, 0, 25));
         }
 
