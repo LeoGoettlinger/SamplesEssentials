@@ -49,7 +49,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * </ul>
  * <p>The original category GUI, item blacklist, macro-dupe patch, per-listing
  * permission limits and absolute {@code Full-Expire-Time} lifecycle remain unported.
- * Legacy {@code Items}/{@code OutOfTime/Cancelled} data import is a separate step.</p>
+ * {@code /samplese import} converts the legacy {@code Items} and
+ * {@code OutOfTime/Cancelled} records; their {@code Full-Time}/{@code StoreID}
+ * metadata has no equivalent in the merged storage.</p>
  * Data lives in {@code economy/auction/data/auctions.yml} (Base64 item stacks, like
  * the original data.yml {@code Items.<id>.Item} layout).
  */

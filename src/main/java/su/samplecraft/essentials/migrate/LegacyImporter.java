@@ -2,11 +2,13 @@ package su.samplecraft.essentials.migrate;
 
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.inventory.ItemStack;
 import su.samplecraft.essentials.SamplesEssentials;
 
 import java.io.File;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.Driver;
 import java.sql.DriverManager;
@@ -14,6 +16,7 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -38,14 +41,18 @@ import java.util.UUID;
  *       {@code general/inventorysave/inventories/<id>.yml}</li>
  *   <li>{@code FancyNpcs} - {@code npcs.yml} into {@code gameplay/npcs/npcs.yml}
  *       (only if the target has no NPCs yet)</li>
+ *   <li>{@code CrazyAuctions} - {@code data.yml} into
+ *       {@code economy/auction/data/auctions.yml}</li>
  * </ul>
- * Every other legacy folder either holds no player data (SetHomeGUI ships
- * configs only, Protect ships schematics only) or belongs to a plugin that stays
- * standalone (GravesX uses an H2 database the module does not replace).
+ * Other legacy folders either hold no player data (SetHomeGUI ships configs only,
+ * Protect ships schematics only) or belong to a plugin that stays standalone
+ * (GravesX uses an H2 database the module does not replace).
  */
 public final class LegacyImporter {
 
     private final SamplesEssentials plugin;
+    /** Larger legacy longs cannot be copied exactly into the module's double prices. */
+    private static final long AUCTION_MAX_EXACT_PRICE = (1L << 53) - 1;
 
     public LegacyImporter(SamplesEssentials plugin) {
         this.plugin = plugin;
@@ -101,6 +108,10 @@ public final class LegacyImporter {
         Report rewards = importRewards(plugins);
         if (rewards != null) {
             reports.add(rewards);
+        }
+        Report auction = importCrazyAuctions(plugins);
+        if (auction != null) {
+            reports.add(auction);
         }
         return reports;
     }
@@ -721,6 +732,153 @@ public final class LegacyImporter {
     }
 
     /* ------------------------------------------------------------------ */
+    /* crazy auctions                                                     */
+    /* ------------------------------------------------------------------ */
+
+    private Report importCrazyAuctions(File plugins) {
+        File legacy = firstExisting(plugins, "CrazyAuctions", "CrazyAuctions-1.7.0");
+        if (legacy == null) {
+            return null;
+        }
+        File sourceFile = new File(legacy, "data.yml");
+        if (!sourceFile.isFile()) {
+            return new Report("crazyauctions", 0, 0, List.of("no data.yml found"));
+        }
+        File target = new File(plugin.getDataFolder(), "economy/auction/data/auctions.yml");
+        YamlConfiguration source = YamlConfiguration.loadConfiguration(sourceFile);
+        YamlConfiguration targetYaml = YamlConfiguration.loadConfiguration(target);
+        int imported = 0;
+        int skipped = 0;
+        List<String> notes = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        try {
+            ConfigurationSection items = source.getConfigurationSection("Items");
+            if (items != null) {
+                for (String key : items.getKeys(false)) {
+                    try {
+                        if (!validAuctionKey(key)) {
+                            throw new IllegalArgumentException("invalid legacy id");
+                        }
+                        String marker = "legacy-import.crazyauctions.items." + key;
+                        UUID id = auctionId(key);
+                        if (targetYaml.contains(marker) || targetYaml.contains("items." + id)
+                                || targetYaml.contains("items." + key)) {
+                            skipped++;
+                            continue;
+                        }
+                        String path = "Items." + key;
+                        Long price = exactLong(source.get(path + ".Price"));
+                        Long expires = exactLong(source.get(path + ".Time-Till-Expire"));
+                        if (price == null || price <= 0 || price > AUCTION_MAX_EXACT_PRICE) {
+                            throw new IllegalArgumentException("invalid or unsafe price");
+                        }
+                        if (expires == null || expires < 0) {
+                            throw new IllegalArgumentException("invalid expiry timestamp");
+                        }
+                        Object biddableValue = source.get(path + ".Biddable");
+                        if (!(biddableValue instanceof Boolean)) {
+                            throw new IllegalArgumentException("Biddable is not a boolean");
+                        }
+                        boolean bidding = (Boolean) biddableValue;
+                        UUID seller = auctionUuid(source.getString(path + ".Seller"));
+                        if (seller == null) {
+                            throw new IllegalArgumentException("Seller is not a UUID");
+                        }
+                        String encoded = auctionItem(source, path + ".Item");
+                        String topBidder = source.getString(path + ".TopBidder");
+                        boolean hasBidder = topBidder != null && !topBidder.isBlank()
+                                && !topBidder.equalsIgnoreCase("None");
+                        UUID bidder = null;
+                        if (hasBidder) {
+                            bidder = auctionUuid(topBidder);
+                            if (bidder == null) {
+                                throw new IllegalArgumentException("TopBidder is not a UUID");
+                            }
+                        }
+                        if (!bidding && hasBidder) {
+                            throw new IllegalArgumentException("sell listing has a bidder");
+                        }
+                        long highestBid = bidding && hasBidder ? price : 0;
+                        String targetPath = "items." + id;
+                        targetYaml.set(targetPath + ".type", bidding ? "BID" : "SELL");
+                        targetYaml.set(targetPath + ".seller", seller.toString());
+                        targetYaml.set(targetPath + ".seller-name", source.getString(path + ".SellerName", "?"));
+                        targetYaml.set(targetPath + ".item", encoded);
+                        targetYaml.set(targetPath + ".price", (double) price);
+                        targetYaml.set(targetPath + ".highest-bidder", bidder == null ? null : bidder.toString());
+                        targetYaml.set(targetPath + ".highest-bidder-name", bidder == null ? null
+                                : source.getString(path + ".TopBidderName", "?"));
+                        targetYaml.set(targetPath + ".highest-bid", (double) highestBid);
+                        // The legacy format has no listed-at field. Import time is a
+                        // safe ordering value and never moves an expiry into the future.
+                        targetYaml.set(targetPath + ".listed", Math.min(now, expires));
+                        targetYaml.set(targetPath + ".expires", expires);
+                        targetYaml.set(targetPath + ".claim-deadline", 0L);
+                        targetYaml.set(marker, id.toString());
+                        imported++;
+                    } catch (Exception e) {
+                        skipped++;
+                        notes.add("Items." + key + ": " + auctionReason(e));
+                    }
+                }
+            }
+
+            ConfigurationSection expired = source.getConfigurationSection("OutOfTime/Cancelled");
+            if (expired != null) {
+                for (String key : expired.getKeys(false)) {
+                    try {
+                        if (!validAuctionKey(key)) {
+                            throw new IllegalArgumentException("invalid legacy id");
+                        }
+                        String marker = "legacy-import.crazyauctions.expired." + key;
+                        if (targetYaml.contains(marker)) {
+                            skipped++;
+                            continue;
+                        }
+                        String path = "OutOfTime/Cancelled." + key;
+                        UUID owner = auctionUuid(source.getString(path + ".Seller"));
+                        if (owner == null) {
+                            throw new IllegalArgumentException("Seller is not a UUID");
+                        }
+                        String encoded = auctionItem(source, path + ".Item");
+                        String ownerPath = "expired." + owner;
+                        Object existing = targetYaml.get(ownerPath);
+                        List<String> values = new ArrayList<>();
+                        if (existing != null) {
+                            if (!(existing instanceof List<?> list)) {
+                                throw new IllegalArgumentException("target expired entry is not a list");
+                            }
+                            for (Object value : list) {
+                                if (!(value instanceof String encodedItem)) {
+                                    throw new IllegalArgumentException("target expired entry contains non-string data");
+                                }
+                                values.add(encodedItem);
+                            }
+                        }
+                        values.add(encoded);
+                        targetYaml.set(ownerPath, values);
+                        targetYaml.set(marker, owner.toString());
+                        imported++;
+                    } catch (Exception e) {
+                        skipped++;
+                        notes.add("OutOfTime/Cancelled." + key + ": " + auctionReason(e));
+                    }
+                }
+            }
+            if (imported > 0) {
+                File parent = target.getParentFile();
+                if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+                    throw new IllegalStateException("could not create " + parent);
+                }
+                targetYaml.save(target);
+            }
+        } catch (Exception e) {
+            notes.add("error: " + auctionReason(e));
+        }
+        return new Report("crazyauctions", imported, skipped, notes);
+    }
+
+    /* ------------------------------------------------------------------ */
     /* rewards                                                            */
     /* ------------------------------------------------------------------ */
 
@@ -845,6 +1003,86 @@ public final class LegacyImporter {
     /* small helpers                                                      */
     /* ------------------------------------------------------------------ */
 
+    /** Stable target id for one legacy active-listing key. */
+    static UUID auctionId(String legacyKey) {
+        return UUID.nameUUIDFromBytes(("crazyauctions:item:" + legacyKey)
+                .getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static boolean validAuctionKey(String key) {
+        if (key == null || key.isEmpty()) {
+            return false;
+        }
+        return key.chars().allMatch(c -> c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+                || c >= '0' && c <= '9' || c == '_' || c == '-');
+    }
+
+    private static UUID auctionUuid(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** Exact integral YAML value, without the truncating double conversion used by num(). */
+    static Long exactLong(Object value) {
+        if (value instanceof Byte || value instanceof Short
+                || value instanceof Integer || value instanceof Long) {
+            return ((Number) value).longValue();
+        }
+        if (value instanceof Float || value instanceof Double) {
+            double number = ((Number) value).doubleValue();
+            if (!Double.isFinite(number) || number != Math.rint(number)
+                    || number < -0x1.0p63 || number >= 0x1.0p63) {
+                return null;
+            }
+            return (long) number;
+        }
+        if (value instanceof String text) {
+            try {
+                return Long.valueOf(text.trim());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Returns the legacy item payload in the module's Base64 representation.
+     * String payloads are checked for Base64 syntax and otherwise copied verbatim;
+     * the auction loader remains responsible for deserializing the item bytes.
+     */
+    static String auctionItem(ConfigurationSection source, String path) {
+        Object value = source.get(path);
+        if (value instanceof String encoded) {
+            if (encoded.isBlank()) {
+                throw new IllegalArgumentException("empty item payload");
+            }
+            Base64.getDecoder().decode(encoded);
+            return encoded;
+        }
+        ItemStack stack = null;
+        if (value instanceof ItemStack item) {
+            stack = item;
+        } else if (value instanceof ConfigurationSection) {
+            stack = source.getItemStack(path);
+        }
+        if (stack == null) {
+            throw new IllegalArgumentException("item is not serialized item data");
+        }
+        return Base64.getEncoder().encodeToString(stack.serializeAsBytes());
+    }
+
+    private static String auctionReason(Exception e) {
+        String message = e.getMessage();
+        return message == null || message.isBlank() ? e.getClass().getSimpleName() : message;
+    }
+
     /**
      * Reads a numeric JSON field, tolerating floats and missing keys.
      *
@@ -944,6 +1182,6 @@ public final class LegacyImporter {
     public static List<String> supportedSources() {
         return List.of("VRXClans (SQLite)", "InventorySave (yml)", "FancyNpcs (npcs.yml)",
                 "AdvancedHunt (SQLite)", "PvPManager (SQLite)", "UJobs (SQLite)",
-                "LushRewards (SQLite)");
+                "LushRewards (SQLite)", "CrazyAuctions (data.yml)");
     }
 }
