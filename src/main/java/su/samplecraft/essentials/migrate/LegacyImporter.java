@@ -751,15 +751,56 @@ public final class LegacyImporter {
             return new Report("crazyauctions", 0, 0, List.of("no data.yml found"));
         }
         File target = new File(plugin.getDataFolder(), "economy/auction/data/auctions.yml");
-        YamlConfiguration source = YamlConfiguration.loadConfiguration(sourceFile);
-        YamlConfiguration targetYaml = YamlConfiguration.loadConfiguration(target);
+        YamlConfiguration source = new YamlConfiguration();
+        YamlConfiguration targetYaml = new YamlConfiguration();
+        try {
+            // Do not let loadConfiguration() turn malformed input into an empty
+            // tree and then overwrite the only readable copy on save.
+            source.load(sourceFile);
+            if (target.exists()) {
+                targetYaml.load(target);
+            }
+        } catch (Exception e) {
+            return new Report("crazyauctions", 0, 0,
+                    List.of("unreadable YAML: " + auctionReason(e)));
+        }
+        Report report = convertCrazyAuctions(source, targetYaml, System.currentTimeMillis());
+        if (report.imported() > 0) {
+            try {
+                File parent = target.getParentFile();
+                if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+                    throw new IllegalStateException("could not create " + parent);
+                }
+                targetYaml.save(target);
+            } catch (Exception e) {
+                List<String> notes = new ArrayList<>(report.notes());
+                notes.add("save error: " + auctionReason(e));
+                return new Report("crazyauctions", report.imported(), report.skipped(), notes);
+            }
+        }
+        return report;
+    }
+
+    /** Server-independent CrazyAuctions conversion, also used by synthetic fixtures. */
+    static Report convertCrazyAuctions(YamlConfiguration source, YamlConfiguration targetYaml,
+                                       long now) {
         int imported = 0;
         int skipped = 0;
         List<String> notes = new ArrayList<>();
-        long now = System.currentTimeMillis();
+        if ((targetYaml.contains("items") && targetYaml.getConfigurationSection("items") == null)
+                || (targetYaml.contains("expired") && targetYaml.getConfigurationSection("expired") == null)
+                || (targetYaml.contains("legacy-import")
+                && targetYaml.getConfigurationSection("legacy-import") == null)
+                || (targetYaml.contains("legacy-import.crazyauctions")
+                && targetYaml.getConfigurationSection("legacy-import.crazyauctions") == null)) {
+            return new Report("crazyauctions", 0, 0,
+                    List.of("target auction data is not a YAML section"));
+        }
         try {
             ConfigurationSection items = source.getConfigurationSection("Items");
-            if (items != null) {
+            if (source.contains("Items") && items == null) {
+                notes.add("Items is not a YAML section");
+            } else if (items != null) {
                 for (String key : items.getKeys(false)) {
                     try {
                         if (!validAuctionKey(key)) {
@@ -830,7 +871,9 @@ public final class LegacyImporter {
             }
 
             ConfigurationSection expired = source.getConfigurationSection("OutOfTime/Cancelled");
-            if (expired != null) {
+            if (source.contains("OutOfTime/Cancelled") && expired == null) {
+                notes.add("OutOfTime/Cancelled is not a YAML section");
+            } else if (expired != null) {
                 for (String key : expired.getKeys(false)) {
                     try {
                         if (!validAuctionKey(key)) {
@@ -870,13 +913,6 @@ public final class LegacyImporter {
                         notes.add("OutOfTime/Cancelled." + key + ": " + auctionReason(e));
                     }
                 }
-            }
-            if (imported > 0) {
-                File parent = target.getParentFile();
-                if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
-                    throw new IllegalStateException("could not create " + parent);
-                }
-                targetYaml.save(target);
             }
         } catch (Exception e) {
             notes.add("error: " + auctionReason(e));
