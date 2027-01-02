@@ -40,6 +40,32 @@ class LegacyImporterFileTest {
     }
 
     @Test
+    @DisplayName("NPC copy never replaces an existing target")
+    void existingTargetIsNotOverwritten() throws Exception {
+        Path source = tempDir.resolve("source.yml");
+        Path target = tempDir.resolve("target.yml");
+        Files.writeString(source, "npcs:\n  imported:\n    name: Imported\n");
+        String live = "npcs:\n  live:\n    name: Live\n";
+        Files.writeString(target, live);
+
+        assertThrows(java.nio.file.FileAlreadyExistsException.class,
+                () -> LegacyImporter.copyNewFile(source.toFile(), target.toFile()));
+        assertEquals(live, Files.readString(target));
+    }
+
+    @Test
+    @DisplayName("NPC copy still creates a missing target")
+    void missingTargetCanBeCopied() throws Exception {
+        Path source = tempDir.resolve("source.yml");
+        Path target = tempDir.resolve("nested/target.yml");
+        String contents = "npcs:\n  imported:\n    name: Imported\n";
+        Files.writeString(source, contents);
+
+        LegacyImporter.copyNewFile(source.toFile(), target.toFile());
+        assertEquals(contents, Files.readString(target));
+    }
+
+    @Test
     @DisplayName("malformed YAML is reported instead of becoming an empty tree")
     void malformedFile() throws Exception {
         Path file = tempDir.resolve("broken.yml");

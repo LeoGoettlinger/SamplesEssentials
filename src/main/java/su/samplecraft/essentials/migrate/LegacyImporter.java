@@ -1190,12 +1190,11 @@ public final class LegacyImporter {
             return new Report("npcs", 0, present.getKeys(false).size(),
                     List.of("target already has NPCs, nothing copied"));
         }
-        boolean emptyTarget = !target.exists() || existing.getKeys(false).isEmpty()
-                || (existing.getKeys(false).size() == 1 && present != null
-                && present.getKeys(false).isEmpty());
-        if (!emptyTarget) {
+        if (target.exists()) {
+            // Even an empty existing file is left alone. The copy below also refuses
+            // an existing target, so a concurrently created target cannot be replaced.
             return new Report("npcs", 0, 0,
-                    List.of("target contains other data, nothing copied"));
+                    List.of("target already exists, nothing copied"));
         }
         try {
             YamlConfiguration sourceYaml = loadYaml(source);
@@ -1203,9 +1202,7 @@ public final class LegacyImporter {
             if (npcs == null) {
                 return new Report("npcs", 0, 0, List.of("npcs.yml has no npcs section"));
             }
-            java.nio.file.Files.createDirectories(target.getParentFile().toPath());
-            java.nio.file.Files.copy(source.toPath(), target.toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            copyNewFile(source, target);
             return new Report("npcs", npcs.getKeys(false).size(), 0, List.of());
         } catch (Exception e) {
             return new Report("npcs", 0, 0, List.of("error: " + e.getMessage()));
@@ -1220,6 +1217,17 @@ public final class LegacyImporter {
     static UUID auctionId(String legacyKey) {
         return UUID.nameUUIDFromBytes(("crazyauctions:item:" + legacyKey)
                 .getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Copies only to a previously absent target; existing data is never replaced. */
+    static void copyNewFile(File source, File target) throws Exception {
+        File parent = target.getParentFile();
+        if (parent != null) {
+            java.nio.file.Files.createDirectories(parent.toPath());
+        }
+        // Deliberately no REPLACE_EXISTING: the copy's existence check protects a live
+        // target even if it appears after the importer's preliminary check.
+        java.nio.file.Files.copy(source.toPath(), target.toPath());
     }
 
     /** Strict YAML loading for import sources and targets; never turn damage into an empty tree. */
