@@ -223,6 +223,9 @@ public final class NpcsModule extends EssentialsModule implements Listener {
         if (npc.name == null || npc.name.isBlank() || npc.displayName == null) {
             throw new IllegalArgumentException("missing NPC name");
         }
+        if (hasScalarChild(section, "location") || hasScalarChild(section, "actions")) {
+            throw new IllegalArgumentException("location/actions is not a YAML section");
+        }
         npc.world = section.getString("location.world", section.getString("world"));
         double x = section.getDouble("location.x", section.getDouble("x"));
         double y = section.getDouble("location.y", section.getDouble("y"));
@@ -272,9 +275,6 @@ public final class NpcsModule extends EssentialsModule implements Listener {
             npc.type = parsed;
         }
         ConfigurationSection actions = section.getConfigurationSection("actions");
-        if (section.get("actions") != null && actions == null) {
-            throw new IllegalArgumentException("actions is not a YAML section");
-        }
         if (actions != null) {
             for (String trigger : actions.getKeys(false)) {
                 if (trigger.contains(".")) {
@@ -329,6 +329,7 @@ public final class NpcsModule extends EssentialsModule implements Listener {
             }
             String path = "npcs." + npc.id;
             if (unreadableNpcs.contains(npc.id)
+                    || (yaml.contains(path) && !managedNpcIds.contains(npc.id))
                     || (yaml.contains(path) && !(yaml.get(path) instanceof ConfigurationSection))) {
                 plugin.getLogger().warning("NPCs: refusing to overwrite unreadable entry '" + npc.id + "'");
                 return false;
@@ -387,6 +388,11 @@ public final class NpcsModule extends EssentialsModule implements Listener {
     /** The only circumstances in which the NPC writer may touch its storage. */
     static boolean canSave(ModuleStorage storage, boolean invalidRoot) {
         return storage != null && !storage.isUnreadable() && !invalidRoot;
+    }
+
+    /** True for a present scalar where a nested YAML section would otherwise be created. */
+    static boolean hasScalarChild(ConfigurationSection parent, String path) {
+        return parent.get(path) != null && parent.getConfigurationSection(path) == null;
     }
 
     /** A scalar root is not an empty NPC section and must never be replaced implicitly. */

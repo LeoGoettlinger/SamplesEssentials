@@ -50,6 +50,19 @@ class NpcsModuleTest {
     }
 
     @Test
+    @DisplayName("a scalar nested location is not silently replaced by a section")
+    void scalarNestedLocationIsRejected() {
+        YamlConfiguration yaml = new YamlConfiguration();
+        var npc = yaml.createSection("npcs.good");
+        npc.set("location", "broken-raw-value");
+
+        assertTrue(NpcsModule.hasScalarChild(npc, "location"));
+        npc.set("location", null);
+        npc.set("location.x", 1);
+        assertFalse(NpcsModule.hasScalarChild(npc, "location"));
+    }
+
+    @Test
     @DisplayName("deletion keeps unreadable and unknown raw entries and legacy fields")
     void preservesRawEntriesDuringManagedDeletion() {
         YamlConfiguration yaml = new YamlConfiguration();
