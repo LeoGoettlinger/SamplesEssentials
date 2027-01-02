@@ -25,15 +25,17 @@ import org.bukkit.permissions.PermissionDefault;
 import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.NotNull;
 import su.samplecraft.essentials.SamplesEssentials;
+import su.samplecraft.essentials.config.ModuleStorage;
 import su.samplecraft.essentials.module.EssentialsModule;
 import su.samplecraft.essentials.util.Text;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -90,6 +92,9 @@ public final class NpcsModule extends EssentialsModule implements Listener {
         double visibilityDistance = -1;
         final List<Action> actions = new ArrayList<>();
         UUID entityId;
+        /** Only changed values are written, leaving untouched legacy fields intact. */
+        boolean dirty = true;
+        boolean actionsDirty = true;
 
         /** stable map key for the visibility cache */
         String jKey() {
@@ -106,6 +111,12 @@ public final class NpcsModule extends EssentialsModule implements Listener {
     private final Map<UUID, Long> lastInteraction = new LinkedHashMap<>();
     /** player uuid -> npc id -> currently hidden, so visibility packets only change on transitions */
     private final Map<UUID, Map<String, Boolean>> hidden = new LinkedHashMap<>();
+    private ModuleStorage storage;
+    /** Raw NPC ids which could not be decoded and therefore must remain untouched. */
+    private final Set<String> unreadableNpcs = new LinkedHashSet<>();
+    /** Ids loaded successfully (or created), which may be rewritten or deliberately deleted. */
+    private final Set<String> managedNpcIds = new LinkedHashSet<>();
+    private boolean invalidNpcRoot;
 
     public NpcsModule(SamplesEssentials plugin) {
         super("gameplay", "npcs", "FancyNpcs-2.12.1.jar",
@@ -122,6 +133,7 @@ public final class NpcsModule extends EssentialsModule implements Listener {
         ensureDefaultFile("config.yml");
         reloadConfig();
         ensureDefaultFile("npcs.yml");
+        storage = new ModuleStorage(plugin, getModuleFolder(), "npcs.yml");
         load();
         command("npc", new NpcCommand());
         command("fancynpcs", new NpcCommand());
@@ -139,131 +151,267 @@ public final class NpcsModule extends EssentialsModule implements Listener {
     /* persistence                                                        */
     /* ------------------------------------------------------------------ */
 
-    private File npcFile() {
-        return new File(getModuleFolder(), "npcs.yml");
-    }
-
-    private void load() {
-        npcs.clear();
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(npcFile());
+    private boolean load() {
+        if (storage == null) {
+            return false;
+        }
+        // Always reload from disk. A malformed file is kept by ModuleStorage, and
+        // the current live map is left alone until a complete new tree is available.
+        storage.reload();
+        if (storage.isUnreadable()) {
+            plugin.getLogger().warning("NPCs: preserving unreadable npc file; reload aborted");
+            return false;
+        }
+        YamlConfiguration yaml = storage.yaml();
+        if (hasInvalidRoot(yaml)) {
+            invalidNpcRoot = true;
+            plugin.getLogger().warning("NPCs: npcs is not a YAML section; refusing to save");
+            return false;
+        }
+        invalidNpcRoot = false;
+        Map<String, Npc> loaded = new LinkedHashMap<>();
+        Set<String> unreadable = new LinkedHashSet<>();
+        Set<String> managed = new LinkedHashSet<>();
         ConfigurationSection root = yaml.getConfigurationSection("npcs");
-        if (root == null) {
-            plugin.getLogger().info("No NPCs configured.");
-            return;
-        }
-        for (String key : root.getKeys(false)) {
-            ConfigurationSection section = root.getConfigurationSection(key);
-            if (section == null) {
-                continue;
-            }
-            Npc npc = new Npc();
-            npc.id = key;
-            npc.name = section.getString("name", key);
-            npc.displayName = section.getString("displayName", npc.name);
-            npc.world = section.getString("location.world", section.getString("world"));
-            double x = section.getDouble("location.x", section.getDouble("x"));
-            double y = section.getDouble("location.y", section.getDouble("y"));
-            double z = section.getDouble("location.z", section.getDouble("z"));
-            double yaw = section.getDouble("location.yaw", section.getDouble("yaw"));
-            double pitch = section.getDouble("location.pitch", section.getDouble("pitch"));
-            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
-                    || !Double.isFinite(yaw) || !Double.isFinite(pitch)) {
-                plugin.getLogger().warning("NPC '" + key + "': non-finite location, skipping NPC");
-                continue;
-            }
-            npc.x = x;
-            npc.y = y;
-            npc.z = z;
-            npc.yaw = (float) yaw;
-            npc.pitch = (float) pitch;
-            npc.glowing = section.getBoolean("glowing", false);
-            npc.collidable = section.getBoolean("collidable", true);
-            double turnDistance = section.getDouble("turnToPlayerDistance", 5);
-            double cooldown = section.getDouble("interactionCooldown", 0);
-            double scale = section.getDouble("scale", 1);
-            double visibility = section.getDouble("visibility_distance", -1);
-            if (!Double.isFinite(turnDistance) || !Double.isFinite(cooldown)
-                    || !Double.isFinite(scale) || !Double.isFinite(visibility)) {
-                plugin.getLogger().warning("NPC '" + key
-                        + "': non-finite numeric setting, using defaults");
-            }
-            npc.turnToPlayerDistance = finiteOrDefault(turnDistance, 5);
-            npc.interactionCooldown = finiteOrDefault(cooldown, 0);
-            npc.scale = finiteOrDefault(scale, 1);
-            npc.visibilityDistance = finiteOrDefault(visibility, -1);
-            String typeName = section.getString("type", "VILLAGER");
-            if (typeName.equalsIgnoreCase("PLAYER")) {
-                // packet-free renderer: fall back to a humanoid-shaped mob
-                npc.type = EntityType.VILLAGER;
-            } else {
-                EntityType parsed = null;
+        if (root != null) {
+            for (String key : root.getKeys(false)) {
                 try {
-                    parsed = EntityType.valueOf(typeName.toUpperCase(Locale.ROOT));
-                } catch (IllegalArgumentException ignored) {
-                    // unknown type, keep default
-                }
-                npc.type = parsed == null || !parsed.isSpawnable() || !parsed.isAlive()
-                        ? EntityType.VILLAGER : parsed;
-            }
-            ConfigurationSection actions = section.getConfigurationSection("actions");
-            if (actions != null) {
-                for (String trigger : actions.getKeys(false)) {
-                    ConfigurationSection triggerSection = actions.getConfigurationSection(trigger);
-                    if (triggerSection == null) {
-                        continue;
+                    ConfigurationSection section = root.getConfigurationSection(key);
+                    if (section == null) {
+                        throw new IllegalArgumentException("NPC entry is not a YAML section");
                     }
-                    for (String actionKey : triggerSection.getKeys(false)) {
-                        ConfigurationSection action = triggerSection.getConfigurationSection(actionKey);
-                        if (action == null) {
-                            continue;
-                        }
-                        npc.actions.add(new Action(trigger.toUpperCase(Locale.ROOT),
-                                action.getString("action", "player_command"),
-                                action.getString("value", "")));
+                    Npc npc = readNpc(key, section);
+                    String mapKey = npc.name.toLowerCase(Locale.ROOT);
+                    if (loaded.containsKey(mapKey)) {
+                        throw new IllegalArgumentException("duplicate NPC name");
                     }
+                    loaded.put(mapKey, npc);
+                    managed.add(key);
+                } catch (Exception e) {
+                    // Keep the complete raw entry for manual recovery. In particular,
+                    // a later save must not turn a damaged entry into a deleted NPC.
+                    unreadable.add(key);
+                    plugin.getLogger().warning("NPCs: preserving unreadable entry '" + key + "': "
+                            + e.getMessage());
                 }
-            }
-            if (npc.world != null) {
-                npcs.put(npc.name.toLowerCase(Locale.ROOT), npc);
             }
         }
+        // Do not despawn or clear the live set if parsing above failed.
+        despawnAll();
+        npcs.clear();
+        npcs.putAll(loaded);
+        unreadableNpcs.clear();
+        unreadableNpcs.addAll(unreadable);
+        managedNpcIds.clear();
+        managedNpcIds.addAll(managed);
         plugin.getLogger().info("NPCs loaded: " + npcs.size());
         for (Npc npc : npcs.values()) {
             spawn(npc);
         }
+        return true;
     }
 
-    private void save() {
-        YamlConfiguration yaml = new YamlConfiguration();
-        for (Npc npc : npcs.values()) {
-            String base = "npcs." + npc.id + ".";
-            yaml.set(base + "name", npc.name);
-            yaml.set(base + "displayName", npc.displayName);
-            yaml.set(base + "type", npc.type.name());
-            yaml.set(base + "location.world", npc.world);
-            yaml.set(base + "location.x", npc.x);
-            yaml.set(base + "location.y", npc.y);
-            yaml.set(base + "location.z", npc.z);
-            yaml.set(base + "location.yaw", npc.yaw);
-            yaml.set(base + "location.pitch", npc.pitch);
-            yaml.set(base + "glowing", npc.glowing);
-            yaml.set(base + "collidable", npc.collidable);
-            yaml.set(base + "turnToPlayerDistance", npc.turnToPlayerDistance);
-            yaml.set(base + "interactionCooldown", npc.interactionCooldown);
-            yaml.set(base + "scale", npc.scale);
-            yaml.set(base + "visibility_distance", npc.visibilityDistance);
-            int index = 0;
-            for (Action action : npc.actions) {
-                String actionBase = base + "actions." + action.trigger + "." + (++index) + ".";
-                yaml.set(actionBase + "action", action.type);
-                yaml.set(actionBase + "value", action.value);
+    /** Reads one NPC without changing the live map or the underlying YAML. */
+    private Npc readNpc(String key, ConfigurationSection section) {
+        if (key.isBlank() || key.contains(".")) {
+            throw new IllegalArgumentException("unsafe NPC id");
+        }
+        Npc npc = new Npc();
+        npc.id = key;
+        npc.name = section.getString("name", key);
+        npc.displayName = section.getString("displayName", npc.name);
+        if (npc.name == null || npc.name.isBlank() || npc.displayName == null) {
+            throw new IllegalArgumentException("missing NPC name");
+        }
+        npc.world = section.getString("location.world", section.getString("world"));
+        double x = section.getDouble("location.x", section.getDouble("x"));
+        double y = section.getDouble("location.y", section.getDouble("y"));
+        double z = section.getDouble("location.z", section.getDouble("z"));
+        double yaw = section.getDouble("location.yaw", section.getDouble("yaw"));
+        double pitch = section.getDouble("location.pitch", section.getDouble("pitch"));
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || !Double.isFinite(yaw) || !Double.isFinite(pitch)) {
+            throw new IllegalArgumentException("non-finite location");
+        }
+        npc.x = x;
+        npc.y = y;
+        npc.z = z;
+        npc.yaw = (float) yaw;
+        npc.pitch = (float) pitch;
+        npc.glowing = section.getBoolean("glowing", false);
+        npc.collidable = section.getBoolean("collidable", true);
+        double turnDistance = section.getDouble("turnToPlayerDistance", 5);
+        double cooldown = section.getDouble("interactionCooldown", 0);
+        double scale = section.getDouble("scale", 1);
+        double visibility = section.getDouble("visibility_distance", -1);
+        if (!Double.isFinite(turnDistance) || !Double.isFinite(cooldown)
+                || !Double.isFinite(scale) || !Double.isFinite(visibility)) {
+            throw new IllegalArgumentException("non-finite numeric setting");
+        }
+        npc.turnToPlayerDistance = turnDistance;
+        npc.interactionCooldown = cooldown;
+        npc.scale = scale;
+        npc.visibilityDistance = visibility;
+        String typeName = section.getString("type", "VILLAGER");
+        if (typeName == null) {
+            throw new IllegalArgumentException("missing entity type");
+        }
+        if (typeName.equalsIgnoreCase("PLAYER")) {
+            // packet-free renderer: fall back to a humanoid-shaped mob
+            npc.type = EntityType.VILLAGER;
+        } else {
+            EntityType parsed;
+            try {
+                parsed = EntityType.valueOf(typeName.toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("unknown entity type", e);
+            }
+            if (!parsed.isSpawnable() || !parsed.isAlive()) {
+                throw new IllegalArgumentException("entity type cannot be spawned");
+            }
+            npc.type = parsed;
+        }
+        ConfigurationSection actions = section.getConfigurationSection("actions");
+        if (section.get("actions") != null && actions == null) {
+            throw new IllegalArgumentException("actions is not a YAML section");
+        }
+        if (actions != null) {
+            for (String trigger : actions.getKeys(false)) {
+                if (trigger.contains(".")) {
+                    throw new IllegalArgumentException("unsafe action trigger");
+                }
+                ConfigurationSection triggerSection = actions.getConfigurationSection(trigger);
+                if (triggerSection == null) {
+                    throw new IllegalArgumentException("action trigger is not a YAML section");
+                }
+                for (String actionKey : triggerSection.getKeys(false)) {
+                    if (actionKey.contains(".")) {
+                        throw new IllegalArgumentException("unsafe action id");
+                    }
+                    ConfigurationSection action = triggerSection.getConfigurationSection(actionKey);
+                    if (action == null) {
+                        throw new IllegalArgumentException("action is not a YAML section");
+                    }
+                    String actionType = action.getString("action", "player_command");
+                    String value = action.getString("value", "");
+                    if (actionType == null || value == null) {
+                        throw new IllegalArgumentException("missing action data");
+                    }
+                    npc.actions.add(new Action(trigger.toUpperCase(Locale.ROOT), actionType, value));
+                }
             }
         }
-        try {
-            yaml.save(npcFile());
-        } catch (Exception e) {
-            plugin.getLogger().warning("Could not save NPCs: " + e.getMessage());
+        if (npc.world == null || npc.world.isBlank()) {
+            throw new IllegalArgumentException("missing NPC world");
         }
+        npc.dirty = false;
+        npc.actionsDirty = false;
+        return npc;
+    }
+
+    private boolean save() {
+        if (!canSave(storage, invalidNpcRoot)) {
+            plugin.getLogger().warning("NPCs: refusing to save unreadable data");
+            return false;
+        }
+        YamlConfiguration yaml = storage.yaml();
+        if (hasInvalidRoot(yaml)) {
+            invalidNpcRoot = true;
+            plugin.getLogger().warning("NPCs: npcs is not a YAML section; refusing to save");
+            return false;
+        }
+        Set<String> liveIds = new LinkedHashSet<>();
+        // Preflight every destination before changing even the in-memory YAML tree.
+        for (Npc npc : npcs.values()) {
+            if (npc.id == null || npc.id.isBlank() || npc.id.contains(".")) {
+                plugin.getLogger().warning("NPCs: refusing to save an unsafe NPC id");
+                return false;
+            }
+            String path = "npcs." + npc.id;
+            if (unreadableNpcs.contains(npc.id)
+                    || (yaml.contains(path) && !(yaml.get(path) instanceof ConfigurationSection))) {
+                plugin.getLogger().warning("NPCs: refusing to overwrite unreadable entry '" + npc.id + "'");
+                return false;
+            }
+            liveIds.add(npc.id);
+        }
+        boolean changed = removeDeletedEntries(yaml, "npcs", unreadableNpcs, managedNpcIds, liveIds);
+        for (Npc npc : npcs.values()) {
+            String base = "npcs." + npc.id + ".";
+            if (npc.dirty) {
+                yaml.set(base + "name", npc.name);
+                yaml.set(base + "displayName", npc.displayName);
+                yaml.set(base + "type", npc.type.name());
+                yaml.set(base + "location.world", npc.world);
+                yaml.set(base + "location.x", npc.x);
+                yaml.set(base + "location.y", npc.y);
+                yaml.set(base + "location.z", npc.z);
+                yaml.set(base + "location.yaw", npc.yaw);
+                yaml.set(base + "location.pitch", npc.pitch);
+                yaml.set(base + "glowing", npc.glowing);
+                yaml.set(base + "collidable", npc.collidable);
+                yaml.set(base + "turnToPlayerDistance", npc.turnToPlayerDistance);
+                yaml.set(base + "interactionCooldown", npc.interactionCooldown);
+                yaml.set(base + "scale", npc.scale);
+                yaml.set(base + "visibility_distance", npc.visibilityDistance);
+                changed = true;
+            }
+            if (npc.actionsDirty) {
+                // Action edits intentionally replace the managed action list. Other
+                // NPC fields, including legacy fields unknown to this port, stay raw.
+                yaml.set(base + "actions", null);
+                int index = 0;
+                for (Action action : npc.actions) {
+                    String actionBase = base + "actions." + action.trigger + "." + (++index) + ".";
+                    yaml.set(actionBase + "action", action.type);
+                    yaml.set(actionBase + "value", action.value);
+                }
+                changed = true;
+            }
+            managedNpcIds.add(npc.id);
+        }
+        if (!changed) {
+            return true;
+        }
+        storage.save();
+        if (storage.isUnreadable()) {
+            return false;
+        }
+        for (Npc npc : npcs.values()) {
+            npc.dirty = false;
+            npc.actionsDirty = false;
+        }
+        return true;
+    }
+
+    /** The only circumstances in which the NPC writer may touch its storage. */
+    static boolean canSave(ModuleStorage storage, boolean invalidRoot) {
+        return storage != null && !storage.isUnreadable() && !invalidRoot;
+    }
+
+    /** A scalar root is not an empty NPC section and must never be replaced implicitly. */
+    static boolean hasInvalidRoot(YamlConfiguration yaml) {
+        return yaml.contains("npcs") && yaml.getConfigurationSection("npcs") == null;
+    }
+
+    /**
+     * Removes only successfully managed entries which were deliberately deleted.
+     * Unreadable and previously unknown raw entries are never candidates for removal.
+     */
+    static boolean removeDeletedEntries(YamlConfiguration yaml, String root, Set<String> preservedKeys,
+                                        Set<String> managedKeys, Set<String> liveKeys) {
+        ConfigurationSection section = yaml.getConfigurationSection(root);
+        if (section == null) {
+            return false;
+        }
+        boolean changed = false;
+        for (String key : new ArrayList<>(section.getKeys(false))) {
+            if (!preservedKeys.contains(key) && managedKeys.contains(key) && !liveKeys.contains(key)) {
+                yaml.set(root + "." + key, null);
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     /* ------------------------------------------------------------------ */
@@ -531,14 +679,19 @@ public final class NpcsModule extends EssentialsModule implements Listener {
                 case "scale" -> scale(sender, args);
                 case "action" -> action(sender, args);
                 case "save" -> {
-                    save();
-                    reply(sender, "saved");
+                    if (save()) {
+                        reply(sender, "saved");
+                    } else {
+                        reply(sender, "save-failed");
+                    }
                 }
                 case "reload" -> {
                     reloadConfig();
-                    despawnAll();
-                    load();
-                    reply(sender, "reloaded", "count", String.valueOf(npcs.size()));
+                    if (load()) {
+                        reply(sender, "reloaded", "count", String.valueOf(npcs.size()));
+                    } else {
+                        reply(sender, "reload-failed");
+                    }
                 }
                 default -> sendHelp(sender);
             }
@@ -648,6 +801,7 @@ public final class NpcsModule extends EssentialsModule implements Listener {
             npc.z = location.getZ();
             npc.yaw = location.getYaw();
             npc.pitch = location.getPitch();
+            npc.dirty = true;
             spawn(npc);
             save();
             reply(sender, "moved", "npc", npc.name);
@@ -663,6 +817,7 @@ public final class NpcsModule extends EssentialsModule implements Listener {
                 return;
             }
             npc.displayName = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
+            npc.dirty = true;
             Entity entity = npc.entityId == null ? null : plugin.getServer().getEntity(npc.entityId);
             if (entity != null) {
                 entity.customName(Text.parse(npc.displayName));
@@ -693,6 +848,7 @@ public final class NpcsModule extends EssentialsModule implements Listener {
                 return;
             }
             npc.type = type;
+            npc.dirty = true;
             spawn(npc);
             save();
             reply(sender, "type-set", "npc", npc.name, "type", type.name());
@@ -714,6 +870,7 @@ public final class NpcsModule extends EssentialsModule implements Listener {
             } else {
                 npc.collidable = state;
             }
+            npc.dirty = true;
             Entity entity = npc.entityId == null ? null : plugin.getServer().getEntity(npc.entityId);
             if (entity instanceof LivingEntity living) {
                 living.setGlowing(npc.glowing);
@@ -740,6 +897,7 @@ public final class NpcsModule extends EssentialsModule implements Listener {
                     return;
                 }
                 npc.interactionCooldown = Math.max(0, seconds);
+                npc.dirty = true;
             } catch (NumberFormatException e) {
                 reply(sender, "usage", "usage", "/npc cooldown <name> <seconds>");
                 return;
@@ -764,6 +922,7 @@ public final class NpcsModule extends EssentialsModule implements Listener {
                     return;
                 }
                 npc.turnToPlayerDistance = Math.max(0, distance);
+                npc.dirty = true;
             } catch (NumberFormatException e) {
                 reply(sender, "usage", "usage", "/npc turnToPlayer <name> <distance>");
                 return;
@@ -808,6 +967,7 @@ public final class NpcsModule extends EssentialsModule implements Listener {
                     return;
                 }
                 npc.visibilityDistance = range;
+                npc.dirty = true;
             } catch (NumberFormatException e) {
                 reply(sender, "usage", "usage", "/npc visibilityDistance <name> <blocks>");
                 return;
@@ -832,6 +992,7 @@ public final class NpcsModule extends EssentialsModule implements Listener {
                     return;
                 }
                 npc.scale = Math.min(4, Math.max(0.2, scale));
+                npc.dirty = true;
             } catch (NumberFormatException e) {
                 reply(sender, "usage", "usage", "/npc scale <name> <scale>");
                 return;
@@ -882,6 +1043,7 @@ public final class NpcsModule extends EssentialsModule implements Listener {
                     return;
                 }
                 npc.actions.remove(index);
+                npc.actionsDirty = true;
                 save();
                 reply(sender, "action-removed", "npc", npc.name);
                 return;
@@ -908,6 +1070,7 @@ public final class NpcsModule extends EssentialsModule implements Listener {
             }
             String value = String.join(" ", java.util.Arrays.copyOfRange(args, 5, args.length));
             npc.actions.add(new Action(trigger, type, value));
+            npc.actionsDirty = true;
             save();
             reply(sender, "action-added", "npc", npc.name);
         }

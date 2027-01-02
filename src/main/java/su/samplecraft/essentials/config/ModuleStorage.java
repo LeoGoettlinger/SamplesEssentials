@@ -66,6 +66,11 @@ public final class ModuleStorage {
         return file;
     }
 
+    /** True when the last load failed and writes must remain blocked. */
+    public boolean isUnreadable() {
+        return unreadable;
+    }
+
     public void save() {
         // A synchronous write makes any queued flush redundant; drop the flag so a
         // cancelled task cannot leave the storage thinking a flush is still pending.
