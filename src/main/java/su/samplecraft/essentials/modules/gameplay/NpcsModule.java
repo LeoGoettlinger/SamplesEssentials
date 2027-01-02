@@ -249,12 +249,13 @@ public final class NpcsModule extends EssentialsModule implements Listener {
         double visibility = section.getDouble("visibility_distance", -1);
         if (!Double.isFinite(turnDistance) || !Double.isFinite(cooldown)
                 || !Double.isFinite(scale) || !Double.isFinite(visibility)) {
-            throw new IllegalArgumentException("non-finite numeric setting");
+            plugin.getLogger().warning("NPC '" + key
+                    + "': non-finite numeric setting, using defaults");
         }
-        npc.turnToPlayerDistance = turnDistance;
-        npc.interactionCooldown = cooldown;
-        npc.scale = scale;
-        npc.visibilityDistance = visibility;
+        npc.turnToPlayerDistance = finiteOrDefault(turnDistance, 5);
+        npc.interactionCooldown = finiteOrDefault(cooldown, 0);
+        npc.scale = finiteOrDefault(scale, 1);
+        npc.visibilityDistance = finiteOrDefault(visibility, -1);
         String typeName = section.getString("type", "VILLAGER");
         if (typeName == null) {
             throw new IllegalArgumentException("missing entity type");
@@ -263,16 +264,14 @@ public final class NpcsModule extends EssentialsModule implements Listener {
             // packet-free renderer: fall back to a humanoid-shaped mob
             npc.type = EntityType.VILLAGER;
         } else {
-            EntityType parsed;
+            EntityType parsed = null;
             try {
                 parsed = EntityType.valueOf(typeName.toUpperCase(Locale.ROOT));
-            } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("unknown entity type", e);
+            } catch (IllegalArgumentException ignored) {
+                // Keep the existing packet-free fallback for unknown stored types.
             }
-            if (!parsed.isSpawnable() || !parsed.isAlive()) {
-                throw new IllegalArgumentException("entity type cannot be spawned");
-            }
-            npc.type = parsed;
+            npc.type = parsed == null || !parsed.isSpawnable() || !parsed.isAlive()
+                    ? EntityType.VILLAGER : parsed;
         }
         ConfigurationSection actions = section.getConfigurationSection("actions");
         if (actions != null) {
