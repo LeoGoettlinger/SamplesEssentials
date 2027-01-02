@@ -50,8 +50,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>The original category GUI, item blacklist, macro-dupe patch, per-listing
  * permission limits and absolute {@code Full-Expire-Time} lifecycle remain unported.
  * {@code /samplese import} converts the legacy {@code Items} and
- * {@code OutOfTime/Cancelled} records; their {@code Full-Time}/{@code StoreID}
- * metadata has no equivalent in the merged storage.</p>
+ * {@code OutOfTime/Cancelled} records without replaying the old {@code Full-Time}
+ * deletion scheduler. Unmapped metadata is archived under
+ * {@code legacy-import.crazyauctions.metadata}; it has no runtime equivalent here.</p>
  * Data lives in {@code economy/auction/data/auctions.yml} (Base64 item stacks, like
  * the original data.yml {@code Items.<id>.Item} layout).
  */

@@ -793,7 +793,12 @@ public final class LegacyImporter {
                 || (targetYaml.contains("legacy-import")
                 && targetYaml.getConfigurationSection("legacy-import") == null)
                 || (targetYaml.contains("legacy-import.crazyauctions")
-                && targetYaml.getConfigurationSection("legacy-import.crazyauctions") == null)) {
+                && targetYaml.getConfigurationSection("legacy-import.crazyauctions") == null)
+                || nonSection(targetYaml, "legacy-import.crazyauctions.items")
+                || nonSection(targetYaml, "legacy-import.crazyauctions.expired")
+                || nonSection(targetYaml, "legacy-import.crazyauctions.metadata")
+                || nonSection(targetYaml, "legacy-import.crazyauctions.metadata.items")
+                || nonSection(targetYaml, "legacy-import.crazyauctions.metadata.expired")) {
             return new Report("crazyauctions", 0, 0,
                     List.of("target auction data is not a YAML section"));
         }
@@ -846,6 +851,10 @@ public final class LegacyImporter {
                         if (!bidding && hasBidder) {
                             throw new IllegalArgumentException("sell listing has a bidder");
                         }
+                        archiveAuctionMetadata(source, targetYaml, path,
+                                "legacy-import.crazyauctions.metadata.items." + key, notes,
+                                "Price", "Time-Till-Expire", "Biddable", "Seller", "SellerName",
+                                "Item", "TopBidder", "TopBidderName");
                         long highestBid = bidding && hasBidder ? price : 0;
                         String targetPath = "items." + id;
                         targetYaml.set(targetPath + ".type", bidding ? "BID" : "SELL");
@@ -905,6 +914,9 @@ public final class LegacyImporter {
                                 values.add(encodedItem);
                             }
                         }
+                        archiveAuctionMetadata(source, targetYaml, path,
+                                "legacy-import.crazyauctions.metadata.expired." + key, notes,
+                                "Seller", "Item");
                         values.add(encoded);
                         targetYaml.set(ownerPath, values);
                         targetYaml.set(marker, owner.toString());
@@ -1104,6 +1116,68 @@ public final class LegacyImporter {
         }
         return key.chars().allMatch(c -> c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
                 || c >= '0' && c <= '9' || c == '_' || c == '-');
+    }
+
+    private static boolean nonSection(YamlConfiguration yaml, String path) {
+        return yaml.contains(path) && yaml.getConfigurationSection(path) == null;
+    }
+
+    /**
+     * Keeps legacy fields which have no merged auction equivalent. The old
+     * Full-Time scheduler is deliberately not replayed: doing so during an import
+     * could delete a persisted item merely because the old plugin was offline.
+     * Only scalar metadata is archived; an unfamiliar structured field is rejected
+     * and reported instead of being silently discarded or overwriting target data.
+     */
+    private static void archiveAuctionMetadata(YamlConfiguration source, YamlConfiguration target,
+                                                String sourcePath, String archivePath,
+                                                List<String> notes, String... mappedFields) {
+        ConfigurationSection record = source.getConfigurationSection(sourcePath);
+        if (record == null) {
+            throw new IllegalArgumentException("legacy record is not a YAML section");
+        }
+        List<String> mapped = List.of(mappedFields);
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        for (String field : record.getKeys(false)) {
+            if (mapped.contains(field)) {
+                continue;
+            }
+            if (!validAuctionKey(field)) {
+                throw new IllegalArgumentException("unsafe legacy metadata field");
+            }
+            Object value = record.get(field);
+            if (value == null) {
+                continue;
+            }
+            if (!(value instanceof String || value instanceof Number || value instanceof Boolean)) {
+                throw new IllegalArgumentException("unsupported structured legacy metadata field " + field);
+            }
+            metadata.put(field, value);
+        }
+        if (metadata.isEmpty()) {
+            return;
+        }
+        Object existingArchive = target.get(archivePath);
+        if (existingArchive != null && !(existingArchive instanceof ConfigurationSection)) {
+            throw new IllegalArgumentException("target metadata archive is not a YAML section");
+        }
+        boolean preservedExisting = false;
+        for (Map.Entry<String, Object> entry : metadata.entrySet()) {
+            String field = entry.getKey();
+            String targetPath = archivePath + "." + field;
+            if (target.contains(targetPath)) {
+                preservedExisting = true;
+            } else {
+                target.set(targetPath, entry.getValue());
+            }
+        }
+        String note = sourcePath + ": unported metadata archived ("
+                + String.join(", ", metadata.keySet())
+                + "); legacy Full-Time lifecycle is not replayed";
+        if (preservedExisting) {
+            note += "; existing archive values were left unchanged";
+        }
+        notes.add(note);
     }
 
     private static UUID auctionUuid(String value) {

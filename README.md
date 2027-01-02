@@ -32,7 +32,7 @@ separate jar.
 | Plugin | Merged into | What was left out |
 | --- | --- | --- |
 | EliteMobs | `elitemobs` | instanced dungeons, procedural item generation, quests, NPC guilds |
-| CrazyAuctions | `auction` | category GUI, item blacklist, macro-dupe patch, per-listing permission limits and absolute full-expiry lifecycle; legacy `Full-Time`/`StoreID` metadata is not ported |
+| CrazyAuctions | `auction` | category GUI, item blacklist, macro-dupe patch, per-listing permission limits and absolute full-expiry lifecycle; legacy `Full-Time`/`StoreID` metadata is archived but its lifecycle is not ported |
 | FancyNpcs | `npcs` | packet-based player NPC rendering (needs packetevents); NPCs use real entities |
 | EvenMoreFish | `fishing` | item/requirement/reward addons and the journal GUI |
 | EssentialsX | `warps` | everything except warps stays in the jar: kits, jails, worth lists, item databases, per-user data, motd/rules |
@@ -80,7 +80,11 @@ can be re-run safely.
 
 The CrazyAuctions importer converts active listings and expired/cancelled items,
 preserves item payloads and maps the legacy bid state to the merged price fields.
-The original `Full-Time` and `StoreID` metadata has no merged equivalent. Existing
+It does **not** replay the old plugin's `Full-Time` deletion/transition scheduler:
+persisted records are kept conservatively instead of being deleted because the old
+plugin was offline. Unmapped scalar metadata, including `Full-Time`, `StoreID` and
+expired-listing prices, is archived under `legacy-import.crazyauctions.metadata` and
+reported as not ported; existing archive values are never overwritten. Existing
 target entries and previous imports are skipped; the import reloads the modules so
 the converted data is loaded immediately. The shipped `OLD/plugins/CrazyAuctions/data.yml`
 contains empty sections, so this checkout has no legacy listings to migrate.
@@ -218,7 +222,7 @@ missing keys fall back to English.
 
 | Module | Merged from | What it does |
 | --- | --- | --- |
-| `auction` | CrazyAuctions-1.7.0.jar | Auction house with selling, bidding and expired items. **Partial port:** the original category GUI, item blacklist, macro-dupe patch, per-listing permission limits and absolute full-expiry lifecycle are not wired up. `/samplese import` converts legacy `Items`/`OutOfTime/Cancelled`; `Full-Time`/`StoreID` metadata is not ported |
+| `auction` | CrazyAuctions-1.7.0.jar | Auction house with selling, bidding and expired items. **Partial port:** the original category GUI, item blacklist, macro-dupe patch, per-listing permission limits and absolute full-expiry lifecycle are not wired up. `/samplese import` converts legacy `Items`/`OutOfTime/Cancelled` without replaying `Full-Time` deletion; unmapped metadata is archived under `legacy-import.crazyauctions.metadata` |
 | `bounty` | AsBounty-1.0.0.jar | Bounty GUI with sorting, search and Vault payouts |
 | `clans` | vrx-clans-1.0.4.jar | Clans with ranks, bank, levels, diplomacy, base, clan chat and chat tags. **Partial port:** the original also had clan shop, achievements, quests, mail, profiles, applications, wars, vault, multi-home and a season reward; those config blocks are still present but not wired up |
 | `jobs` | UJobs-1.0.7.jar | Jobs with per-action XP/money rewards, levels and leaderboards |

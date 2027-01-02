@@ -163,6 +163,106 @@ class LegacyImporterAuctionTest {
     }
 
     @Test
+    @DisplayName("archives unported metadata without replaying legacy expiry deletion")
+    void archivesMetadataWithoutReplayingExpiry() {
+        String seller = "00000000-0000-0000-0000-000000000001";
+        String owner = "00000000-0000-0000-0000-000000000003";
+        YamlConfiguration source = yaml("""
+                Items:
+                  "1":
+                    Price: 125
+                    Time-Till-Expire: 2000
+                    Full-Time: 1000
+                    StoreID: 42
+                    Biddable: false
+                    Seller: %s
+                    Item: aGVsbG8=
+                    TopBidder: None
+                OutOfTime/Cancelled:
+                  "7":
+                    Seller: %s
+                    Item: d29ybGQ=
+                    Full-Time: 1000
+                    StoreID: 43
+                    Price: 50
+                """.formatted(seller, owner));
+        YamlConfiguration target = new YamlConfiguration();
+
+        LegacyImporter.Report first = LegacyImporter.convertCrazyAuctions(source, target, 1500L);
+        assertEquals(2, first.imported());
+        assertEquals(0, first.skipped());
+        assertEquals(2, first.notes().size(), first.notes().toString());
+        assertTrue(first.notes().stream().allMatch(note -> note.contains("Full-Time")));
+        assertEquals(1000L, target.getLong(
+                "legacy-import.crazyauctions.metadata.items.1.Full-Time"));
+        assertEquals(42, target.getInt("legacy-import.crazyauctions.metadata.items.1.StoreID"));
+        assertEquals(1000L, target.getLong(
+                "legacy-import.crazyauctions.metadata.expired.7.Full-Time"));
+        assertEquals(43, target.getInt("legacy-import.crazyauctions.metadata.expired.7.StoreID"));
+        assertEquals(50, target.getInt("legacy-import.crazyauctions.metadata.expired.7.Price"));
+        assertEquals("aGVsbG8=", target.getString(
+                "items." + LegacyImporter.auctionId("1") + ".item"));
+        assertEquals(List.of("d29ybGQ="), target.getStringList("expired." + owner));
+
+        String afterFirst = target.saveToString();
+        LegacyImporter.Report second = LegacyImporter.convertCrazyAuctions(source, target, 1500L);
+        assertEquals(0, second.imported());
+        assertEquals(2, second.skipped());
+        assertEquals(afterFirst, target.saveToString());
+    }
+
+    @Test
+    @DisplayName("existing metadata archive values are never overwritten")
+    void preservesExistingMetadataArchive() {
+        String seller = "00000000-0000-0000-0000-000000000001";
+        YamlConfiguration source = yaml("""
+                Items:
+                  "1":
+                    Price: 125
+                    Time-Till-Expire: 2000
+                    Full-Time: 1000
+                    StoreID: 42
+                    Biddable: false
+                    Seller: %s
+                    Item: aGVsbG8=
+                    TopBidder: None
+                """.formatted(seller));
+        YamlConfiguration target = new YamlConfiguration();
+        target.set("legacy-import.crazyauctions.metadata.items.1.Full-Time", 777L);
+
+        LegacyImporter.Report report = LegacyImporter.convertCrazyAuctions(source, target, 1500L);
+        assertEquals(1, report.imported());
+        assertEquals(777L, target.getLong(
+                "legacy-import.crazyauctions.metadata.items.1.Full-Time"));
+        assertEquals(42, target.getInt("legacy-import.crazyauctions.metadata.items.1.StoreID"));
+        assertTrue(report.notes().stream().anyMatch(note -> note.contains("left unchanged")));
+    }
+
+    @Test
+    @DisplayName("an unreadable metadata archive root is preserved and reported")
+    void invalidMetadataArchiveRootIsNotOverwritten() {
+        String seller = "00000000-0000-0000-0000-000000000001";
+        YamlConfiguration source = yaml("""
+                Items:
+                  "1":
+                    Price: 125
+                    Time-Till-Expire: 2000
+                    Full-Time: 1000
+                    Biddable: false
+                    Seller: %s
+                    Item: aGVsbG8=
+                    TopBidder: None
+                """.formatted(seller));
+        YamlConfiguration target = new YamlConfiguration();
+        target.set("legacy-import.crazyauctions.metadata", "unreadable");
+
+        LegacyImporter.Report report = LegacyImporter.convertCrazyAuctions(source, target, 1500L);
+        assertEquals(0, report.imported());
+        assertEquals("unreadable", target.get("legacy-import.crazyauctions.metadata"));
+        assertFalse(report.notes().isEmpty());
+    }
+
+    @Test
     @DisplayName("a non-section target root is preserved and reported")
     void invalidTargetRootIsNotOverwritten() {
         YamlConfiguration source = yaml("""
