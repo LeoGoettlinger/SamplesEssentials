@@ -63,7 +63,8 @@ item-nbt-api (item serialisation API used by other plugins).
 Run **`/samplese import`** once after installing. It looks for the legacy data
 folders next to the plugin and converts them into the merged module formats.
 The import is idempotent - existing entries are skipped, never overwritten, so it
-can be re-run safely.
+can be re-run safely. Unreadable target YAML is reported and left untouched, and
+files are only rewritten when imported data actually changed.
 
 | Legacy folder | Read from | Written to |
 | --- | --- | --- |

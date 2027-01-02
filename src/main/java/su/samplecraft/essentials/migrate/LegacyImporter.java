@@ -161,7 +161,15 @@ public final class LegacyImporter {
         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
             return new Report("clans", 0, 0, List.of("could not create " + parent));
         }
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(target);
+        YamlConfiguration yaml;
+        try {
+            yaml = loadYaml(target);
+            if (yaml.contains("clans") && yaml.getConfigurationSection("clans") == null) {
+                return new Report("clans", 0, 0, List.of("target clans is not a YAML section"));
+            }
+        } catch (Exception e) {
+            return new Report("clans", 0, 0, List.of("target is unreadable: " + auctionReason(e)));
+        }
         int imported = 0;
         int skipped = 0;
         List<String> notes = new ArrayList<>();
@@ -186,7 +194,7 @@ public final class LegacyImporter {
                         continue;
                     }
                     String path = "clans." + name.toLowerCase(Locale.ROOT);
-                    if (yaml.getConfigurationSection(path) != null) {
+                    if (yaml.contains(path)) {
                         skipped++;
                         continue;
                     }
@@ -194,7 +202,9 @@ public final class LegacyImporter {
                     imported++;
                 }
             }
-            yaml.save(target);
+            if (imported > 0) {
+                yaml.save(target);
+            }
         } catch (Exception e) {
             notes.add("error: " + e.getMessage());
         } finally {
@@ -363,14 +373,23 @@ public final class LegacyImporter {
         for (File source : files) {
             String id = source.getName().replace(".yml", "");
             File target = new File(targetFolder, id.toLowerCase(Locale.ROOT) + ".yml");
-            if (target.isFile()) {
+            if (target.exists()) {
                 skipped++;
+                if (!target.isFile()) {
+                    notes.add(id + ": target is not a regular file");
+                }
                 continue;
             }
             try {
-                YamlConfiguration old = YamlConfiguration.loadConfiguration(source);
+                YamlConfiguration old = loadYaml(source);
+                if (old.getKeys(false).isEmpty()) {
+                    throw new IllegalArgumentException("empty inventory source");
+                }
                 YamlConfiguration converted = new YamlConfiguration();
                 ConfigurationSection inventory = old.getConfigurationSection("inventory");
+                if (old.contains("inventory") && inventory == null) {
+                    throw new IllegalArgumentException("inventory is not a YAML section");
+                }
                 if (inventory == null) {
                     // already in the new flat layout
                     converted = old;
@@ -420,11 +439,25 @@ public final class LegacyImporter {
         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
             return new Report("advancedhunt", 0, 0, List.of("could not create " + parent));
         }
-        YamlConfiguration collections = YamlConfiguration.loadConfiguration(collectionsFile);
-        YamlConfiguration players = YamlConfiguration.loadConfiguration(playersFile);
+        YamlConfiguration collections;
+        YamlConfiguration players;
+        try {
+            collections = loadYaml(collectionsFile);
+            players = loadYaml(playersFile);
+            if ((collections.contains("collections") && collections.getConfigurationSection("collections") == null)
+                    || (players.contains("found") && players.getConfigurationSection("found") == null)) {
+                return new Report("advancedhunt", 0, 0,
+                        List.of("target collections/found is not a YAML section"));
+            }
+        } catch (Exception e) {
+            return new Report("advancedhunt", 0, 0,
+                    List.of("target is unreadable: " + auctionReason(e)));
+        }
         int imported = 0;
         int skipped = 0;
         List<String> notes = new ArrayList<>();
+        boolean collectionsChanged = false;
+        boolean playersChanged = false;
         Connection connection = null;
         try {
             connection = openSqlite(database, plugins);
@@ -441,12 +474,16 @@ public final class LegacyImporter {
                 while (rows.next()) {
                     String name = rows.getString("name");
                     collectionNames.put(rows.getString("id"), name);
-                    String base = "collections." + name.toLowerCase(Locale.ROOT) + ".";
-                    collections.set(base + "name", name);
-                    collections.set(base + "enabled", rows.getInt("enabled") != 0);
-                    collections.set(base + "single-player-find", rows.getInt("single_player_find") != 0);
-                    collections.set(base + "hide-after-found", rows.getInt("hide_after_found") != 0);
-                    writeRewards(collections, base + "rewards.", rows.getString("rewards"));
+                    String collectionPath = "collections." + name.toLowerCase(Locale.ROOT);
+                    String base = collectionPath + ".";
+                    if (!collections.contains(collectionPath)) {
+                        collections.set(base + "name", name);
+                        collections.set(base + "enabled", rows.getInt("enabled") != 0);
+                        collections.set(base + "single-player-find", rows.getInt("single_player_find") != 0);
+                        collections.set(base + "hide-after-found", rows.getInt("hide_after_found") != 0);
+                        writeRewards(collections, base + "rewards.", rows.getString("rewards"));
+                        collectionsChanged = true;
+                    }
                 }
             }
             Map<String, String> treasureCollection = new LinkedHashMap<>();
@@ -460,10 +497,16 @@ public final class LegacyImporter {
                         skipped++;
                         continue;
                     }
-                    String base = "collections." + collectionName.toLowerCase(Locale.ROOT)
-                            + ".treasures." + rows.getString("world") + "_" + rows.getInt("x")
-                            + "_" + rows.getInt("y") + "_" + rows.getInt("z") + ".";
-                    if (collections.getConfigurationSection(base.substring(0, base.length() - 1)) != null) {
+                    String collectionPath = "collections." + collectionName.toLowerCase(Locale.ROOT);
+                    if (nonSection(collections, collectionPath)
+                            || nonSection(collections, collectionPath + ".treasures")) {
+                        skipped++;
+                        notes.add("advancedhunt " + collectionPath + ": existing collection is not a YAML section");
+                        continue;
+                    }
+                    String base = collectionPath + ".treasures." + rows.getString("world") + "_"
+                            + rows.getInt("x") + "_" + rows.getInt("y") + "_" + rows.getInt("z") + ".";
+                    if (collections.contains(base.substring(0, base.length() - 1))) {
                         skipped++;
                         treasureCollection.put(rows.getString("id"), collectionName);
                         continue;
@@ -475,6 +518,7 @@ public final class LegacyImporter {
                     collections.set(base + "material", rows.getString("material"));
                     treasureCollection.put(rows.getString("id"), collectionName);
                     imported++;
+                    collectionsChanged = true;
                 }
             }
             // per-player progress: found.<collection>.<uuid> = [treasure, ...]
@@ -500,18 +544,49 @@ public final class LegacyImporter {
                     if (collectionName == null || treasureKey == null) {
                         continue;
                     }
-                    String path = "found." + collectionName.toLowerCase(Locale.ROOT)
-                            + "." + rows.getString("player_uuid");
-                    List<String> keys = new ArrayList<>(players.getStringList(path));
+                    String collectionPath = "found." + collectionName.toLowerCase(Locale.ROOT);
+                    if (nonSection(players, collectionPath)) {
+                        skipped++;
+                        notes.add("advancedhunt " + collectionPath + ": existing collection is not a YAML section");
+                        continue;
+                    }
+                    String path = collectionPath + "." + rows.getString("player_uuid");
+                    Object existing = players.get(path);
+                    if (existing != null && !(existing instanceof List<?>)) {
+                        skipped++;
+                        notes.add("advancedhunt " + path + ": existing progress is not a string list");
+                        continue;
+                    }
+                    List<String> keys = new ArrayList<>();
+                    if (existing instanceof List<?> list) {
+                        boolean valid = true;
+                        for (Object value : list) {
+                            if (!(value instanceof String encoded)) {
+                                valid = false;
+                                break;
+                            }
+                            keys.add(encoded);
+                        }
+                        if (!valid) {
+                            skipped++;
+                            notes.add("advancedhunt " + path + ": existing progress is not a string list");
+                            continue;
+                        }
+                    }
                     if (!keys.contains(treasureKey)) {
                         keys.add(treasureKey);
+                        players.set(path, keys);
+                        playersChanged = true;
+                        progress++;
                     }
-                    players.set(path, keys);
-                    progress++;
                 }
             }
-            collections.save(collectionsFile);
-            players.save(playersFile);
+            if (collectionsChanged) {
+                collections.save(collectionsFile);
+            }
+            if (playersChanged) {
+                players.save(playersFile);
+            }
             if (progress > 0) {
                 notes.add(progress + " found entries");
             }
@@ -613,7 +688,15 @@ public final class LegacyImporter {
         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
             return new Report("pvp", 0, 0, List.of("could not create " + parent));
         }
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(target);
+        YamlConfiguration yaml;
+        try {
+            yaml = loadYaml(target);
+            if (yaml.contains("players") && yaml.getConfigurationSection("players") == null) {
+                return new Report("pvp", 0, 0, List.of("target players is not a YAML section"));
+            }
+        } catch (Exception e) {
+            return new Report("pvp", 0, 0, List.of("target is unreadable: " + auctionReason(e)));
+        }
         int imported = 0;
         int skipped = 0;
         List<String> notes = new ArrayList<>();
@@ -634,7 +717,7 @@ public final class LegacyImporter {
                         continue;
                     }
                     String path = "players." + uuid;
-                    if (yaml.getConfigurationSection(path) != null) {
+                    if (yaml.contains(path)) {
                         skipped++;
                         continue;
                     }
@@ -652,7 +735,9 @@ public final class LegacyImporter {
                     imported++;
                 }
             }
-            yaml.save(target);
+            if (imported > 0) {
+                yaml.save(target);
+            }
         } catch (Exception e) {
             notes.add("error: " + e.getMessage());
         } finally {
@@ -688,7 +773,12 @@ public final class LegacyImporter {
         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
             return new Report("jobs", 0, 0, List.of("could not create " + parent));
         }
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(target);
+        YamlConfiguration yaml;
+        try {
+            yaml = loadYaml(target);
+        } catch (Exception e) {
+            return new Report("jobs", 0, 0, List.of("target is unreadable: " + auctionReason(e)));
+        }
         int imported = 0;
         int skipped = 0;
         List<String> notes = new ArrayList<>();
@@ -708,8 +798,13 @@ public final class LegacyImporter {
                     if (uuid == null || job == null) {
                         continue;
                     }
+                    if (nonSection(yaml, uuid)) {
+                        skipped++;
+                        notes.add("jobs " + uuid + ": existing player entry is not a YAML section");
+                        continue;
+                    }
                     String path = uuid + "." + job;
-                    if (yaml.getConfigurationSection(path) != null) {
+                    if (yaml.contains(path)) {
                         skipped++;
                         continue;
                     }
@@ -723,7 +818,9 @@ public final class LegacyImporter {
                     imported++;
                 }
             }
-            yaml.save(target);
+            if (imported > 0) {
+                yaml.save(target);
+            }
         } catch (Exception e) {
             notes.add("error: " + e.getMessage());
         } finally {
@@ -1078,15 +1175,30 @@ public final class LegacyImporter {
             return new Report("npcs", 0, 0, List.of("no npcs.yml found"));
         }
         File target = new File(plugin.getDataFolder(), "gameplay/npcs/npcs.yml");
-        YamlConfiguration existing = YamlConfiguration.loadConfiguration(target);
+        YamlConfiguration existing;
+        try {
+            existing = loadYaml(target);
+        } catch (Exception e) {
+            return new Report("npcs", 0, 0, List.of("target is unreadable: " + auctionReason(e)));
+        }
         ConfigurationSection present = existing.getConfigurationSection("npcs");
+        if (existing.contains("npcs") && present == null) {
+            return new Report("npcs", 0, 0, List.of("target npcs is not a YAML section"));
+        }
         if (present != null && !present.getKeys(false).isEmpty()) {
             // never overwrite a live NPC set; the module already migrated on enable
             return new Report("npcs", 0, present.getKeys(false).size(),
                     List.of("target already has NPCs, nothing copied"));
         }
+        boolean emptyTarget = !target.exists() || existing.getKeys(false).isEmpty()
+                || (existing.getKeys(false).size() == 1 && present != null
+                && present.getKeys(false).isEmpty());
+        if (!emptyTarget) {
+            return new Report("npcs", 0, 0,
+                    List.of("target contains other data, nothing copied"));
+        }
         try {
-            YamlConfiguration sourceYaml = YamlConfiguration.loadConfiguration(source);
+            YamlConfiguration sourceYaml = loadYaml(source);
             ConfigurationSection npcs = sourceYaml.getConfigurationSection("npcs");
             if (npcs == null) {
                 return new Report("npcs", 0, 0, List.of("npcs.yml has no npcs section"));
@@ -1108,6 +1220,16 @@ public final class LegacyImporter {
     static UUID auctionId(String legacyKey) {
         return UUID.nameUUIDFromBytes(("crazyauctions:item:" + legacyKey)
                 .getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Strict YAML loading for import sources and targets; never turn damage into an empty tree. */
+    static YamlConfiguration loadYaml(File file) throws Exception {
+        if (!file.exists()) {
+            return new YamlConfiguration();
+        }
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.load(file);
+        return yaml;
     }
 
     private static boolean validAuctionKey(String key) {
